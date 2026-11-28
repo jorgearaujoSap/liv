@@ -156,6 +156,30 @@ _Por la decisión 19 de la H1, estos criterios salen de esta feature y pasan a u
 
 - [ ] **008-53** — Dadas las pantallas de la opción 1.5.9, entonces están construidas solo con componentes de `liv-components`, coinciden con su diseño aprobado en Figma, pasan axe sin violaciones de WCAG 2.1 AA y tienen sus pruebas de navegador en `e2e/` en verde contra el entorno local (ADR 0030). Las pruebas de navegador cargan su propia copia de los YAML, guardada en `e2e/` con fin de línea LF, y no dependen de un SHA‑256 escrito a mano que cambie con el sistema operativo. Los componentes nuevos se diseñan e implementan en `liv-components` en su propio cambio (`AGENTS.md` §6). _Prueba:_ pendiente
 
+## Rebanadas
+
+_Agrupación aprobada por la persona el 2026-11-27, al pasar la feature al método de rebanadas verticales (ADR 0040). Reagrupa las tareas T1 a T78 de `tasks.md` (plan por oleadas, ADR 0033), que se conserva como referencia del detalle: archivos, pruebas y orden. Las decisiones H2‑1 a H2‑24 de `plan.md` siguen vigentes. Todas tocan una zona roja._
+
+| # | Rebanada | Proyectos | Criterios | *Issue* |
+|---|---|---|---|---|
+| R0 | Reglas y decisiones: documentos funcionales y ADR 0036 a 0039, sin pantalla (T1 a T10) | raíz | — (fija las reglas) | #251 |
+| R1 | Esqueleto: ver las configuraciones de cada vigencia, con la tabla, su RLS y sus permisos, el contrato de consulta, la API y la lista | `backend/`, `frontend/` | 008-01, 008-03, 008-44 y 008-45 (lectura) | #252 |
+| R2a | Validador: cargador seguro y CJ01 a CJ03, sin pantalla | `backend/` | 008-08, 008-11 a 008-14 | #253 |
+| R2b | Validador: CJ04 a CJ06, CJ08 y CJ12 a CJ16, sin pantalla | `backend/` | 008-15 a 008-18, 008-20, 008-22 a 008-25 y 008-28 | #254 |
+| R2c | Validador: CJ09 a CJ11, CJ17, CJ18 y pruebas *golden*, sin pantalla | `backend/` | 008-19, 008-21, 008-26, 008-27 y 008-29 a 008-32 | #255 |
+| R3 | Cargar una configuración: motor de ingesta, tope en el BFF, ciclo de vida, carga con su auditoría, iconos y `FileField`, y el diálogo de carga | `backend/`, `backend/bff/`, `ui/`, `frontend/` | 008-05 a 008-07, 008-09, 008-10, 008-41, 008-46 y 008-47 (carga) | #256 |
+| R4 | Ver una versión: historial, detalle con pestañas y descarga, con `Tab` | `backend/`, `ui/`, `frontend/` | 008-02 y 008-04 | #257 |
+| R5 | Aprobar, rechazar, anular y publicar, con segregación de funciones y auditoría, `Checkbox` y `TextArea`, y los diálogos | `backend/`, `ui/`, `frontend/` | 008-33 a 008-40, 008-42, 008-46 y 008-47 (acciones) | #258 |
+| R6 | Punto 9 de la lista de preparación de la vigencia (1.4) y `tax.yaml` 1.2.0 | `backend/`, `frontend/` | 008-43 | #259 |
+| Cierre | Validación en local, pruebas de navegador y la opción 1.5.9 abierta en el menú | `backend/`, `e2e/` | 008-53 y todos marcados | #260 |
+
+**Por qué este orden:**
+- **R2a, R2b y R2c no tienen pantalla.** Es la única excepción a «vertical», y es a propósito: el validador completo va antes de exponer la carga (`AGENTS.md` §4.1, principio 3) y es lo de más riesgo.
+- **El contrato y la auditoría se reparten por rebanada:** cada una agrega su parte del contrato y audita su propio caso de uso.
+- **Cada componente nuevo de `liv-components` va primero en la rebanada que lo usa:** 0.6.0 en R3, y las versiones siguientes en R4 y R5. Las publica el *workflow* con la aprobación de la persona.
+
+**Orden:** R0 → R1 → R2a → R2b → R2c (en serie en `backend/`; los componentes de `ui/` pueden adelantarse) → R3 → R4 → R5 → R6 → Cierre. Como máximo tres rebanadas en curso y una por proyecto.
+
 ## Fuera de alcance
 
 - **Editar la configuración en la aplicación:** se carga un archivo; no hay editor ni formulario.

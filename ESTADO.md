@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-> **Última actualización:** 2026-11-20
+> **Última actualización:** 2026-11-27
 > **Regla:** este archivo se actualiza al arrancar o cerrar una feature, con las decisiones del equipo, el estado de Figma y los próximos pasos, y con una línea de la bitácora por cada ajuste de la raíz (`AGENTS.md` §7). El avance de las rebanadas lo lleva el *Project* de GitHub, y sus PR no tocan este archivo (ADR 0040).
 > **Estados usados:** ✅ Hecho · 🔄 En curso · ⏳ Pendiente · ⛔ Bloqueado
 
@@ -25,7 +25,7 @@ El avance de cada rebanada está en el *Project* [`liv-project`](https://github.
 | Feature | Estado | Siguiente paso |
 |---|---|---|
 | **002 · Publicación automática de `liv-components`** | ✅ Hecha el 2026-11-20 (H1 del 2026-11-19, PR #228; construida en los PR #234, #235, #237, #238, #240, #241, #242 y #243). `liv-components` 0.5.1 la publicó el *workflow* con la aprobación de una persona, procedencia y la etiqueta `ui-v0.5.1`; ADR 0042 aceptado, sin publicación a mano | Nada de la feature. El ADR 0043 (aprobar desde el chat, #244) se integró en los PR #245 y #246. Quedan dos puntos sin decidir, en §6: la *release* `ui-v0.5.1` marcada «Latest» y el modo local de `release:check` |
-| **008 · Configuración de jurisdicción (1.5.9)** | ⏳ **Siguiente feature, sin empezar a construir.** La 002 cerró y la pausa del 2026-11-19 terminó. Spec (H1), diseño en Figma y decisiones H2‑1 a H2‑24 aprobados con el método anterior; sin código ni *issues* `feature:008` todavía | Seguir la guía de traspaso de abajo: agrupar sus 78 tareas en rebanadas, la primera como esqueleto, y crear sus *issues* `feature:008` con el visto bueno de la persona. Sus componentes nuevos de `liv-components` los publica el *workflow* con la aprobación de una persona |
+| **008 · Configuración de jurisdicción (1.5.9)** | 🔄 **En construcción por rebanadas** desde el 2026-11-27. Spec (H1), diseño en Figma y decisiones H2‑1 a H2‑24 aprobados con el método anterior; sus 78 tareas se reagruparon en 10 rebanadas (R0, R1, R2a a R2c, R3 a R6 y el cierre), con sus *issues* #251 a #260 y la tabla «Rebanadas» de `spec.md` | Preparar con el nivel alto el detalle de R0 y R1 y, con el visto bueno de la persona, moverlas a «Lista». Agregar los *issues* al *Project* `liv-project` si no entraron solos |
 
 #### Plan anterior de la 008 (ADR 0033, referencia)
 
@@ -306,6 +306,20 @@ Revisadas el 2026-11-01. Detalle en `docs/arquitectura/00_Decisiones_y_Hoja_de_R
 ## 7. Bitácora
 
 Registro cronológico de lo realizado. Lo más reciente va primero.
+
+### 2026-11-27
+
+- **Feature 008 pasa al método de rebanadas verticales (ADR 0040).** La persona aprobó la agrupación de las 78 tareas en 10 rebanadas:
+  - **R0:** documentos y ADR;
+  - **R1:** el esqueleto, para ver las configuraciones;
+  - **R2a a R2c:** el validador CJ01 a CJ18 y las pruebas *golden*, sin pantalla;
+  - **R3:** cargar;
+  - **R4:** ver una versión;
+  - **R5:** aprobar, rechazar, anular y publicar;
+  - **R6:** el punto 9;
+  - **el cierre.**
+
+  Sus *issues* son el #251 al #260, y la tabla «Rebanadas» está en `spec.md`. El *token* de `gh` no tiene el permiso de proyectos: si los *issues* no entraron solos al *Project*, hay que agregarlos con ese permiso.
 
 ### 2026-11-20
 
