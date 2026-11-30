@@ -27,9 +27,12 @@ El `docs/arquitectura/00` §5 nombraba «Jackson YAML (carga segura)» como bibl
 Opción 3. **No es una dependencia nueva:** las dos bibliotecas ya están en el árbol del backend; cambia cómo se declaran.
 
 - **`org.yaml:snakeyaml`** se **declara** en `backend/pom.xml` en `compile`, **sin versión** (la gestiona Spring Boot). Reemplaza en parte al ADR 0032, que decía que no se declaraba.
-- **`com.networknt:json-schema-validator` 3.0.9** pasa de `test` a `compile`, como ya preveía el ADR 0032, y conserva la **exclusión de `jackson-dataformat-yaml`**: los esquemas son JSON, y sin esa biblioteca en el *classpath* Spring no registra ningún convertidor de YAML.
-- **Ningún convertidor de `application/yaml` ni `application/x-yaml`** en la API, y ningún punto de la API acepta esos tipos (008-08; H2‑9: la carga es el cuerpo crudo `application/octet-stream`). Una prueba lo comprueba sobre los convertidores del contexto.
-- **Un solo cargador.** `SafeYamlLoader` pasa a producción (`jurisdiction/infrastructure`) sin cambiar su comportamiento: recibe bytes y devuelve el árbol o el motivo de los casos comunes. Lo usan también las pruebas del esquema y de los casos comunes (ADR 0034, «Casos de carga»): el backend no tiene otro cargador de YAML (008-08). Su límite de `TAMANO` es el de los casos comunes (1 MiB; ADR 0032), el mismo `MAX_FILE_BYTES` del motor de ingesta (ADR 0038), y no es configurable.
+- **`com.networknt:json-schema-validator` 3.0.9** pasa de `test` a `compile`, como ya preveía el ADR 0032, y conserva la **exclusión de `jackson-dataformat-yaml`** que hoy tiene el `pom.xml`: los esquemas son JSON, y sin esa biblioteca en el *classpath* Spring no registra ningún convertidor de YAML. Reemplaza también en parte al ADR 0032 en este punto: el 0032 decía que el validador traía `jackson-dataformat-yaml` (con `snakeyaml-engine`), y ni esa biblioteca ni `snakeyaml-engine` quedan en el artefacto de producción.
+- **Ningún convertidor de YAML** en la API, y ningún punto de la API acepta `application/yaml`, `application/x-yaml` ni `application/*+yaml` (008-08; H2‑9: la carga es el cuerpo crudo `application/octet-stream`). Los convertidores por omisión de Spring que aceptan `*/*` (bytes, texto, `Resource`) no interpretan YAML, así que la prueba no mira solo los tipos que declaran. Comprueba:
+  - que ningún convertidor del contexto interpreta YAML (por su clase o su lector);
+  - que no están en el *classpath* `YAMLMapper` ni `YAMLFactory`, ni de Jackson 3 (`tools.jackson`) ni de Jackson 2 (`com.fasterxml.jackson`);
+  - que la carga con `Content-Type: application/yaml` da 415.
+- **Un solo cargador.** `SafeYamlLoader` pasa a producción (`jurisdiction/infrastructure`) con las mismas reglas de carga; su entrada pasa a ser los bytes recibidos (hoy recibe una ruta o un texto) y devuelve el árbol o el motivo de los casos comunes. Lo usan también las pruebas del esquema y de los casos comunes (ADR 0034, «Casos de carga»): el backend no tiene otro cargador de YAML (008-08). Su límite de `TAMANO` es el de los casos comunes (1 MiB, regla (1) de los `*.casos.json`; 004‑10), el mismo `MAX_FILE_BYTES` del motor de ingesta (ADR 0038), y no es configurable.
 - **Fuera del cargador no se interpreta YAML** en la API: ni Spring, ni el validador, ni otro código. Los números se leen exactos, sin pasar por `double` (008-30; ADR 0016).
 - Lo demás del ADR 0032 no cambia: el validador de la raíz, el subconjunto portable de JSON Schema y de YAML, las versiones del esquema y su publicación.
 
@@ -44,6 +47,7 @@ Opción 3. **No es una dependencia nueva:** las dos bibliotecas ya están en el 
   - SnakeYAML lee YAML 1.1, y el ADR 0032 ya acota las diferencias con el subconjunto portable;
   - el validador del esquema va en el artefacto de producción, con su dependencia `com.ethlo.time:itu`.
 - **Qué cambia en el repositorio:**
-  - la tabla del doc. 00 §6, con la fila 0039, la fila 0032 («reemplazado en parte por el ADR 0039») y el estado del ADR 0032, que es la única edición de un ADR aceptado que permite la *skill* `liv-adr`;
+  - la tabla del doc. 00 §6, con la fila 0039;
+  - **al aceptar este ADR (T10):** la fila 0032 del doc. 00 §6 y el estado del ADR 0032 pasan a «Aceptado (2026-11-08); reemplazado en parte por el ADR 0039 (`snakeyaml` se declara; sin `jackson-dataformat-yaml`)», la única edición de un ADR aceptado que permite la *skill* `liv-adr`. Mientras este ADR esté en «Propuesto» no se tocan;
   - el doc. 00 §5: la biblioteca de la configuración de jurisdicción pasa de «Jackson YAML» a SnakeYAML con el cargador seguro;
   - en el *backend* (feature 008): `backend/pom.xml`, el cargador en `jurisdiction/infrastructure` y la prueba de los convertidores.
