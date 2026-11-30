@@ -126,7 +126,7 @@ Las flechas continuas son dependencias. Las flechas `==>` con nombre de evento i
 | Regla | Verificación automática |
 |---|---|
 | Las dependencias forman un grafo acíclico; las flechas de la figura son las únicas permitidas | Spring Modulith (`ModularityTest`) |
-| Un módulo usa a otro solo a través de su **paquete raíz** (fachadas y eventos publicados) o de una **interfaz con nombre** de Spring Modulith que aprobó un ADR (la primera, `platform.ingestion`, ADR 0038); sus demás subpaquetes son internos | Spring Modulith (`ModularityTest`) |
+| Un módulo usa a otro solo a través de su **paquete raíz** (fachadas y eventos publicados) o de una **interfaz con nombre** de Spring Modulith que aprobó un ADR (la primera, `platform.ingestion`, ADR 0038); sus demás subpaquetes son internos | Spring Modulith (`ModularityTest`); que la interfaz con nombre la aprobó un ADR, la revisión |
 | Cuando el efecto puede ser asíncrono o va "hacia atrás", la comunicación es por **evento de dominio**, no por llamada directa. Ej.: `tax` publica `LiquidacionEmitida` y `ledger` crea la obligación | Revisión del diseño técnico de la spec (H1 del doc. 05) |
 | `reporting` no lee tablas internas: solo vistas `v_*` que cada módulo publica como contrato de lectura | Permisos de BD del rol de reportes + ArchUnit |
 | Un módulo nuevo, o una dependencia nueva entre módulos, exige un ADR | `ModuleCatalogTest` (catálogo de módulos) + revisión |
@@ -243,17 +243,17 @@ stateDiagram-v2
     PUBLICADA --> REEMPLAZADA : nueva versión publicada
 ```
 
-Es el ciclo de vida de la configuración de jurisdicción (1.5.9), el primer uso del motor: sus ocho estados son los del Doc. 03 §5.3 (decisión 7 de la feature 008). Otra carga con otros estados (por ejemplo, el lote de la 1.5.3, cuyos estados fija el ERD) agrega su ciclo de vida con su ADR (ADR 0038). `CARGADA` es solo de paso: la carga y la validación van en la misma operación y una carga nunca se queda ahí. Desde la versión 1.8 de este documento, `RECIBIDO` y `RECHAZADO` ya no son estados guardados: un archivo que se rechaza antes de interpretarlo (por su tamaño, su codificación o su contenido) o que duplica una versión (`CG-03`) no se guarda. Se audita el intento con su código y su SHA‑256 solo cuando es un rechazo del cargador seguro (`CG-06`) dentro del tope duro del cuerpo; por encima del tope queda solo en el registro técnico (Doc. 01 §2). El rechazo de un aprobador es el estado `RECHAZADA`, y la anulación del cargador, `ANULADA`.
+Es el ciclo de vida de la configuración de jurisdicción (1.5.9), el primer uso del motor: sus ocho estados son los del Doc. 03 §5.3 (decisión 7 de la feature 008). Otra carga con otros estados (por ejemplo, el lote de la 1.5.3, cuyos estados fijan el Doc. 01 §6.4 y el ERD) agrega su ciclo de vida con su ADR (ADR 0038). `CARGADA` es solo de paso: la carga y la validación van en la misma operación y una carga nunca se queda ahí. Desde la versión 1.8 de este documento, `RECIBIDO` y `RECHAZADO` ya no son estados guardados: un archivo que se rechaza antes de interpretarlo (por su tamaño, su codificación o su contenido) o que duplica una versión (`CG-03`) no se guarda. De los rechazos antes de interpretar, solo `CG-06` dentro del tope duro del cuerpo se audita, con su código y su SHA‑256; `CG-03` no, y por encima del tope queda solo en el registro técnico. Los rechazos por segregación (`CG-01`) también se auditan (Doc. 01 §2 y §8). El rechazo de un aprobador es el estado `RECHAZADA`, y la anulación del cargador, `ANULADA`.
 
 **Qué piezas se construyen primero** (ADR 0038). La 1.5.9 construye solo las que necesita: la recepción con SHA‑256 y los topes del cuerpo, la máquina de estados con la segregación, el coordinador de la carga y de las transiciones y el registro de los intentos rechazados. El *staging* por filas, el registro de filas originales y normalizadas, la vista previa, el antivirus y el almacenamiento inmutable los agrega la primera carga que los necesite (la 1.5.3, o la feature de la opción 1.3 con el ADR 0036).
 
 | Pieza común (`platform`) | Pieza variable (módulo) |
 |---|---|
 | Recepción, SHA‑256, antivirus, almacenamiento inmutable | Lector del formato (XLSX del Ministerio, YAML, archivo del banco, reporte del departamento, cartera) |
-| Máquina de estados y segregación cargador ≠ aprobador | Conjunto de reglas de validación con sus códigos |
+| Máquina de estados (en la 1.5.9, la suya; ADR 0038) y segregación cargador ≠ aprobador | Conjunto de reglas de validación con sus códigos |
 | Registro de filas originales (`original_data`) y normalizadas | Publicador: qué escribe en las tablas definitivas |
-| Reporte de errores y advertencias, vista previa, exportación | Reglas de reconocimiento de advertencias |
-| Auditoría de cada transición | — |
+| Vista previa, exportación | Reglas de reconocimiento de advertencias; reporte de errores y advertencias (en la 1.5.9, del módulo) |
+| Registro de los intentos rechazados | Auditoría de cada transición (en la 1.5.9, los eventos del módulo) |
 
 | Uso | Menú | Módulo |
 |---|---|---|
