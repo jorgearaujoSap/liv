@@ -3,7 +3,7 @@
 > **Proyecto:** Liquidación del impuesto anual de vehículos automotores
 > **Documento base:** `ERD_impuesto_vehicular_definitivo_v2_CSV_cartera.md` (81 tablas desde su versión 2.5, esquemas `core`, `documents`, `valuation`, `tax`, `ledger`, `portfolio`, `collection`, `enforcement`, `jurisdiction`, `audit`)
 > **Alcance de esta entrega:** (1) lógica de negocio general y mapa de menú, (2) detalle de **Administración → Cargue de tablas base por vigencia**, (3) consultas con filtros y exportación a Excel del proceso de cargue.
-> **Versión:** 0.7 — fija las reglas de la opción **1.5.9 Configuración de jurisdicción** (feature 008; H1 del 2026-11-16 y H2 del 2026-11-17): los códigos de rechazo `CG-01` a `CG-06` del motor de ingesta (§2); la tabla `jurisdiction.jurisdiction_config` (§3 y §6.1); las filas de la 1.5.9 en la matriz de acciones y sus permisos de acción (§4 y §4.2); el punto 9 de la lista de preparación sobre la versión publicada, y los puntos 4 a 7 sobre lo que llene cada feature (§6.1); las opciones 1.5.5 a 1.5.8 solo muestran lo publicado (§6.7); los eventos de auditoría de la 1.5.9 (§8); y el pendiente 8 para la 1.5.9 (§11). Se agrega la versión 0.7 al §13. Son propuestas pendientes de revisión jurídica. La versión 0.6 — una administración puede crear vigencias de **2002 al año siguiente al año en curso, en cualquier orden** (feature 007, enmienda 4; H1 y H2 del 2026-11-16): para liquidar años pasados en LIV, no solo para la cartera histórica. Cambian §5 (V‑02 deja de rechazar y V‑05 pasa a ser un rango, con el orden de evaluación) y §11 (el pendiente 5 queda resuelto para la creación y se agrega el pendiente 9), y se agrega la versión 0.6 al §13. Son propuestas pendientes de revisión jurídica. La versión 0.5 — la vigencia fiscal pasa a ser **por administración** (feature 007, opción 1.4; decisión 3 de su H1 y enmiendas 1 a 3 de su H2): el año sigue nacional en `tax.fiscal_year` y el estado y `assessments_enabled` pasan a `tax.administration_fiscal_year`. Cambian el encabezado (80 tablas del ERD 2.3), §1, §3, §5 (modelo, reglas V‑01, V‑02 y V‑04, reglas nuevas V‑05 y V‑06, orden de evaluación al crear y permisos de acción), §6.1, §8 y §11, y se agrega el §13 con los cambios que esto aplica a otros documentos. La versión 0.4 hizo que el menú 5 (§3) remitiera al Doc. 05 con su opción 5.6, y que el documento base pasara a las 79 tablas del ERD 2.2 (feature 005). La versión 0.3 agregó la matriz de permisos de consulta del menú (§4.1), aprobada en H2 de la feature 001 (2026-11-01). La versión 0.2 la ajustó con la estructura real de las tablas 2026 y la configuración por jurisdicción (Doc. 03)
+> **Versión:** 0.7 — fija las reglas de la opción **1.5.9 Configuración de jurisdicción** (feature 008; H1 del 2026-11-16 y H2 del 2026-11-17): los códigos de rechazo `CG-01` a `CG-06` del motor de ingesta y cómo se cumplen en la 1.5.9 los principios 2, 4 y 8 (§2); la tabla `jurisdiction.jurisdiction_config` (§3 y §6.1); las filas de la 1.5.9 en la matriz de acciones y sus permisos de acción (§4 y §4.2); el punto 9 de la lista de preparación sobre la versión publicada, y los puntos 4 a 7 sobre lo que llene cada feature (§6.1); las opciones 1.5.5 a 1.5.8 solo muestran lo publicado, y TR‑04 deja de aplicar (§6.7); los eventos de auditoría de la 1.5.9 (§8); y el pendiente 8 para la 1.5.9 (§11). Se agrega la versión 0.7 al §13. Son propuestas pendientes de revisión jurídica. La versión 0.6 — una administración puede crear vigencias de **2002 al año siguiente al año en curso, en cualquier orden** (feature 007, enmienda 4; H1 y H2 del 2026-11-16): para liquidar años pasados en LIV, no solo para la cartera histórica. Cambian §5 (V‑02 deja de rechazar y V‑05 pasa a ser un rango, con el orden de evaluación) y §11 (el pendiente 5 queda resuelto para la creación y se agrega el pendiente 9), y se agrega la versión 0.6 al §13. Son propuestas pendientes de revisión jurídica. La versión 0.5 — la vigencia fiscal pasa a ser **por administración** (feature 007, opción 1.4; decisión 3 de su H1 y enmiendas 1 a 3 de su H2): el año sigue nacional en `tax.fiscal_year` y el estado y `assessments_enabled` pasan a `tax.administration_fiscal_year`. Cambian el encabezado (80 tablas del ERD 2.3), §1, §3, §5 (modelo, reglas V‑01, V‑02 y V‑04, reglas nuevas V‑05 y V‑06, orden de evaluación al crear y permisos de acción), §6.1, §8 y §11, y se agrega el §13 con los cambios que esto aplica a otros documentos. La versión 0.4 hizo que el menú 5 (§3) remitiera al Doc. 05 con su opción 5.6, y que el documento base pasara a las 79 tablas del ERD 2.2 (feature 005). La versión 0.3 agregó la matriz de permisos de consulta del menú (§4.1), aprobada en H2 de la feature 001 (2026-11-01). La versión 0.2 la ajustó con la estructura real de las tablas 2026 y la configuración por jurisdicción (Doc. 03)
 
 ---
 
@@ -34,7 +34,7 @@ La liquidación (`tax.tax_assessment`) **solo puede ejecutarse** sobre una vigen
 8. **Soporte normativo:** el CSV no sustituye la resolución; publicar exige `legal_instrument_id` registrado con su PDF.
 9. **Auditoría:** toda acción (carga, validación, aprobación, rechazo, publicación, exportación) se registra en `audit.audit_event`.
 
-En la opción 1.5.9 (v0.7; feature 008) los principios se cumplen así: el archivo original se guarda en la base de datos con su SHA‑256, por la excepción temporal del ADR 0036 hasta la feature de la opción 1.3 (principio 4); la publicación no exige normas registradas en la opción 1.3: basta con que cada norma citada exista en la sección `normas` del archivo (CJ03, Doc. 03 §5.4; principio 8); y no hay *staging* por filas: el archivo se guarda entero y se valida en la misma operación (principio 2).
+En la opción 1.5.9 (v0.7; feature 008) los principios se cumplen así: el archivo original se guarda en la base de datos con su SHA‑256, por la excepción temporal del ADR 0036 (propuesto en la misma feature) hasta la feature de la opción 1.3 (principio 4); la publicación no exige normas registradas en la opción 1.3: basta con que cada norma citada exista en la sección `normas` del archivo (CJ03, Doc. 03 §5.4; principio 8); y no hay *staging* por filas: el archivo se guarda entero y se valida en la misma operación (principio 2).
 
 **Códigos de rechazo del motor de ingesta** (v0.7; H2‑4 de la feature 008). Son los rechazos comunes de toda carga que pase por el motor de ingesta (`docs/arquitectura/01` §6), empezando por la opción 1.5.9. Cada opción agrega los suyos (por ejemplo, `CJC-01` a `CJC-04` del Doc. 03 §5.3). `F001` a `F003` (§6.5) siguen siendo las reglas de los archivos CSV de catálogos; la feature de la opción 1.5.2 decide si `F003` pasa a ser `CG-03`.
 
@@ -115,7 +115,7 @@ SISTEMA DE LIQUIDACIÓN DE IMPUESTO VEHICULAR
 
 | Rol | Descripción | Permisos clave |
 |---|---|---|
-| `ADMIN_SISTEMA` | Configura entidades, usuarios, parámetros | Todo lo de configuración; **no** aprueba lotes por defecto |
+| `ADMIN_SISTEMA` | Configura entidades, usuarios, parámetros | Todo lo de configuración, salvo la configuración de jurisdicción (1.5.9), que solo consulta (v0.7); **no** aprueba lotes por defecto |
 | `CARGADOR_TABLAS` | Funcionario que recibe y carga los archivos | Crear catálogo borrador, cargar CSV, ejecutar validación, corregir parámetros de formato, anular lote propio no aprobado |
 | `APROBADOR_TABLAS` | Responsable técnico‑jurídico | Revisar, aprobar, rechazar, publicar; **no puede** aprobar lotes que él mismo cargó |
 | `CONSULTA` | Usuarios de liquidación, cartera, control interno | Consultas y exportación a Excel (solo datos de su administración) |
@@ -137,7 +137,7 @@ SISTEMA DE LIQUIDACIÓN DE IMPUESTO VEHICULAR
 | Descargar archivo original | | ✔ | ✔ | | ✔ |
 | Consultar configuraciones de jurisdicción (1.5.9) | ✔ | ✔ | ✔¹ | | ✔ |
 | Cargar configuración de jurisdicción (1.5.9) | | ✔ | | | |
-| Anular configuración de jurisdicción propia no aprobada (1.5.9) | | ✔ (solo quien la cargó) | | | |
+| Anular configuración de jurisdicción propia *Validada* (1.5.9) | | ✔ (solo quien la cargó) | | | |
 | Aprobar / rechazar configuración de jurisdicción (1.5.9) | | | ✔¹ (≠ cargador) | | |
 | Publicar configuración de jurisdicción (1.5.9) | | | ✔¹ (≠ cargador) | | |
 | Descargar original de la configuración de jurisdicción (1.5.9) | | ✔ | ✔¹ | | ✔ |
@@ -428,8 +428,8 @@ Al terminar la validación se actualizan en el lote: `total_rows`, `valid_rows`,
 |---|---|
 | TR‑01 | Por `fiscal_year` + `administration_id` + `vehicle_category`, los rangos `[base_min, base_max]` no se solapan ni dejan huecos; el último rango puede tener `base_max` nulo (∞). |
 | TR‑02 | `rate` expresado como fracción (0,015 = 1,5 %), con 6 decimales. |
-| TR‑03 | `legal_instrument_id` obligatorio. |
-| TR‑04 | ~~Opción **“Copiar desde vigencia anterior”**~~ Deja de aplicar en la v0.7: la vigencia nueva se prepara con una configuración nueva en la opción 1.5.9, que puede partir de la anterior. |
+| TR‑03 | `legal_instrument_id` obligatorio. Al llenarse desde la configuración publicada, depende de que la feature de la opción 1.3 haya registrado las normas (Doc. 03 §5.2). |
+| TR‑04 | ~~Opción **“Copiar desde vigencia anterior”**~~ Deja de aplicar en la v0.7: la vigencia nueva se prepara cargando una configuración nueva en la opción 1.5.9; quien la prepara puede partir del archivo de la vigencia anterior, fuera del sistema. |
 
 **Calendario (`tax.tax_calendar`):** `discount_deadline ≤ payment_deadline`; ambas dentro o después de la vigencia; un registro por `taxpayer_group` (p. ej. último dígito de placa) si aplica.
 
@@ -550,7 +550,7 @@ Filtros: vigencia, administración, categoría de vehículo, grupo de contribuye
 | Exportar | consulta | filtros, n.º filas, formato |
 | Descargar original | `documents.document` | usuario, fecha |
 
-**Eventos de la opción 1.5.9** (v0.7; criterios 008-46 y 008-47 de la feature 008). Todos con `entity_name` = `jurisdiction.jurisdiction_config` y `entity_id` = el `id` de la versión (nulo en un intento rechazado sin versión), y con la vigencia, la versión, el usuario, la administración, el estado anterior y el nuevo, el instante y el `correlation_id`. Los datos van acotados: totales y referencias, no listas completas, ni el original, ni los hallazgos.
+**Eventos de la opción 1.5.9** (v0.7; criterios 008-46 y 008-47 de la feature 008). Todos con `entity_name` = `jurisdiction.jurisdiction_config` y `entity_id` = el `id` de la versión, y con la vigencia, la versión, el usuario, la administración, el estado anterior y el nuevo, el instante y el `correlation_id`. El intento rechazado es la excepción: no cambia ningún estado, y si no hay versión (por ejemplo, un archivo que el cargador rechaza) su `entity_id` es nulo. Los datos van acotados: totales y referencias, no listas completas, ni el original, ni los hallazgos.
 
 | Evento | Datos registrados además |
 |---|---|
@@ -621,7 +621,7 @@ Detectados al diseñar este módulo (no rompen el ERD, lo complementan):
    - cómo se lee «vigencia no cerrada» para un catálogo o una tabla nacional (`administration_id` nulo);
    - si publicar una versión nacional devuelve a *En preparación* la vigencia *Lista* de cada administración.
 
-   **Para la 1.5.9 (v0.7; decisión 9 de la feature 008):** la configuración es de cada administración, así que la pregunta nacional no aplica. Solo se carga y se publica con la vigencia *En preparación*: una *Planeada* o *Lista* da `CJC-01` (Doc. 03 §5.3) y una *Cerrada*, V‑04. Cargar y publicar con la vigencia *Lista* o *Habilitada*, y si publicar una versión nueva devuelve la vigencia a *En preparación*, lo decide la feature de la opción 1.5.1, junto con esa transición.
+   **Para la 1.5.9 (v0.7; decisión 9 de la feature 008):** la configuración es de cada administración, así que la pregunta nacional no aplica. Solo se carga y se publica con la vigencia *En preparación*. Al cargar, una *Planeada*, *Lista* o *Habilitada* da `CJC-01` (Doc. 03 §5.3) y una *Cerrada*, V‑04; al publicar, una vigencia que ya no está *En preparación* da `CJC-04` con el motivo `FISCAL_YEAR_NOT_IN_PREPARATION`. Cargar y publicar con la vigencia *Lista* o *Habilitada*, y si publicar una versión nueva devuelve la vigencia a *En preparación*, lo decide la feature de la opción 1.5.1, junto con esa transición.
 9. **Retiro de una vigencia que no se puede liquidar (v0.6, E4‑7):** una vigencia no se borra y el diagrama de §5 no tiene anulación; con años de 2002 en adelante, una vigencia puede resultar no liquidable (por ejemplo, si jurídica descarta un rango por la prescripción, la firmeza o la competencia; Doc. 02 §12, pendiente 7) y quedaría para siempre en *Planeada* o *En preparación*. Se aceptan esas vigencias permanentes por ahora. Cómo se retira una, sin borrarla, lo decide la feature de la opción 1.5.1, junto con el cierre y la reapertura (pendiente 7).
 
 ---
@@ -642,9 +642,9 @@ Detectados al diseñar este módulo (no rompen el ERD, lo complementan):
 | ERD | Encabezado, esquema `jurisdiction`, relaciones de `ledger`, notas de `tax`, `documents` y `ledger` y checklist previo a Flyway (versión 2.5) | Esquema funcional nuevo `jurisdiction` con `jurisdiction.jurisdiction_config` (reemplaza a `core.jurisdiction_config`); la FK de `ledger.tax_obligation`; las tablas que se llenarán desde lo publicado; autorización de migrar la tabla con el checklist abierto (H2‑1); de 80 a 81 tablas |
 | 03 | Encabezado (versión 0.6), §5.2 a §5.6, §7, §8 y §9 | Ciclo de vida con *Rechazada* y *Anulada* y los códigos `CJC-01` a `CJC-04`; CJ17 y CJ18 y el alcance de las demás reglas; la publicación guarda la copia inmutable; cada configuración es completa; la tabla nueva; las modalidades solo cambian por la 1.5.9 |
 | 05 | Encabezado (versión 0.3) y §5.1 | Las sanciones se leen de la configuración publicada; la opción 1.5.8 solo las muestra |
-| `AGENTS.md` | §3.1, §5.2 y §5.3 | ERD 2.5 con 81 tablas en 10 esquemas funcionales y Doc. 05 v0.3; `ADMINISTRACION_DIRECTA`; la ruta del multiplicador; los prefijos `CG` y `CJC` |
+| `AGENTS.md` | §3.1, §5.2 y §5.3 | ERD 2.5 con 81 tablas en 10 esquemas funcionales, Doc. 05 v0.3 y el registro del Doc. 03 §7; `ADMINISTRACION_DIRECTA`; la ruta del multiplicador; el resumen del validador, CJ01 a CJ18; los prefijos `CG` y `CJC` |
 
-No cambian el Doc. 02, el Doc. 04, los YAML de `anexos/`, el glosario ni la constitución.
+No cambian el Doc. 04, los YAML de `anexos/` ni el glosario. El Doc. 02 no cambia de regla (su LQ‑E03 se ajusta en su próxima versión; Doc. 03 §7). La constitución (`spec/constitution/`) cita todavía el validador CJ01–CJ16: la ajusta el orquestador de la feature 008.
 
 **Versión 0.6** (feature 007, enmienda 4: vigencias de 2002 al año siguiente al año en curso, en cualquier orden):
 

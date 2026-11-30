@@ -1,7 +1,7 @@
 # Módulo 5 — Cartera: intereses, sanciones, prescripción y cartera histórica
 
 > **Proyecto:** Liquidación del impuesto anual de vehículos automotores
-> **Documentos relacionados:** `01_Menu_y_Cargue_Tablas_Base_Liquidacion.md` · `02_Homologacion_y_Reglas_de_Liquidacion.md` · `03_Configuracion_Jurisdiccion_y_Tablas_2026.md` · `04_Cuenta_Corriente_y_Recaudo.md` · `ERD_impuesto_vehicular_definitivo_v2_CSV_cartera.md` (versión 2.2) · `config_jurisdiccion_52356_2026.yaml` (sección `cartera`)
+> **Documentos relacionados:** `01_Menu_y_Cargue_Tablas_Base_Liquidacion.md` · `02_Homologacion_y_Reglas_de_Liquidacion.md` · `03_Configuracion_Jurisdiccion_y_Tablas_2026.md` · `04_Cuenta_Corriente_y_Recaudo.md` · `ERD_impuesto_vehicular_definitivo_v2_CSV_cartera.md` (versión 2.5) · `config_jurisdiccion_52356_2026.yaml` (sección `cartera`)
 > **Tablas del ERD:** `portfolio.opening_balance_batch`, `portfolio.opening_balance_row`, `portfolio.opening_balance_event`, `portfolio.opening_balance_error`, `portfolio.opening_balance_application`, `portfolio.interest_rate`, `portfolio.interest_calculation`, `portfolio.interest_calculation_detail`, `portfolio.penalty_assessment`, `portfolio.prescription_event`, `portfolio.prescription_evaluation`, `portfolio.portfolio_cutoff`, `portfolio.collection_portfolio_snapshot`, `tax.penalty_rule`; escribe en `ledger.tax_obligation` y `ledger.tax_account_movement` (Doc. 04).
 > **Alcance:** apertura de cartera histórica, tasas e intereses de mora, sanciones, prescripción de la acción de cobro, cortes de cartera y antigüedad, con consultas y exportación a Excel.
 > **Versión:** 0.3 — borrador funcional para validación. Las reglas de sanción se leen de la configuración de jurisdicción publicada, y la opción 1.5.8 solo las muestra (§5.1; feature 008, decisión 1 de su H1, 2026-11-16). La versión 0.2 agrega el pendiente 28 de §11 (un año con saldos migrados y vigencia en LIV), por la feature 007, enmienda 4: una administración puede crear vigencias de 2002 al año siguiente al año en curso y liquidarlas en LIV (Doc. 01 v0.6 §5). La versión 0.1 era el borrador inicial
@@ -420,7 +420,7 @@ Son los de la versión 2.2 del ERD. Cada tabla nueva tiene su regla de `administ
 | `portfolio.collection_portfolio_snapshot` | Foto por obligación y fecha de corte (§7.1), no un saldo vivo. Agrega `cutoff_id`, `administration_id`, `taxpayer_id`, `vehicle_id`, `fiscal_year`, `prescription_deadline`, `traffic_light` y `origin_modality`. Particionada por fecha. |
 | `portfolio.opening_balance_row` | Agrega los campos de la plantilla de §3.1 que no tenía: `invoice_number`, `notification_date`, `final_date`, `penalty_act_number`, `penalty_act_final_date`, `legacy_interest` y `support_reference`. |
 | `portfolio.opening_balance_event` (nueva) | La hoja de eventos de cobro de la plantilla (§3.1), en *staging*. Al aplicar el lote se registran como `prescription_event`. |
-| `tax.penalty_rule` | Para que la publicación materialice `cartera.sanciones` (§5.1): `rule_code` (reemplaza a `penalty_type`), `active`, `applies_if`, `tax_cap_rate` (reemplaza a `maximum_amount`), `minimum_uvt` (reemplaza a `minimum_amount`) y `status`. |
+| `tax.penalty_rule` | Para guardar las reglas de `cartera.sanciones` que la feature de la tabla llene desde la configuración publicada (§5.1; v0.3): `rule_code` (reemplaza a `penalty_type`), `active`, `applies_if`, `tax_cap_rate` (reemplaza a `maximum_amount`), `minimum_uvt` (reemplaza a `minimum_amount`) y `status`. |
 | `ledger.tax_obligation` | Agrega `origin` (`LIQUIDACION` o `MIGRACION`), `final_assessment_date` y `jurisdiction_config_id`, la configuración que rige la obligación. `assessment_id` solo es nulo con `origin = MIGRACION`. La exigibilidad y la fecha de prescripción no se guardan (§6.1). |
 | Sin cambios de columnas | `portfolio.opening_balance_batch`, `opening_balance_error`, `opening_balance_application` y `penalty_assessment`. |
 
@@ -492,7 +492,7 @@ El ERD 2.2 deja abierta una decisión que este documento no resuelve: varias tab
 
 ## 14. Cambios aplicados a otros documentos
 
-**Versión 0.3** (feature 008, opción 1.5.9): §5.1 deja de decir que la publicación materializa las sanciones en `tax.penalty_rule` y que la 1.5.8 las registra: se leen de la configuración publicada y la 1.5.8 solo las muestra. No cambia ningún otro documento por esta versión: los cambios de la feature 008 en los Docs. 01 y 03, el ERD y `AGENTS.md` los registran el Doc. 01 §13 (v0.7) y el Doc. 03 §7 (v0.6).
+**Versión 0.3** (feature 008, opción 1.5.9): §5.1 y §10 dejan de decir que la publicación materializa las sanciones en `tax.penalty_rule` y que la 1.5.8 las registra: se leen de la configuración publicada, la 1.5.8 solo las muestra y la tabla la llena la feature que la cree; el encabezado cita el ERD 2.5. No cambia ningún otro documento por esta versión: los cambios de la feature 008 en los Docs. 01 y 03, el ERD y `AGENTS.md` los registran el Doc. 01 §13 (v0.7) y el Doc. 03 §7 (v0.6).
 
 **Versión 0.2 y anteriores** (feature 005):
 

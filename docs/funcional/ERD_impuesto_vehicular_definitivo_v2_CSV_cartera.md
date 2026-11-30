@@ -5,7 +5,7 @@
 > **Versión:** 2.5 — registra el modelo de la feature 008 · Configuración de jurisdicción (menú 1.5.9): el responsable funcional lo aprobó como alcance en la H1 (decisión 23, 2026-11-16) y aprobó el detalle en la H2 (H2‑1 y H2‑2, 2026-11-17; «Ajustes al modelo de datos» de `spec/features/008-configuracion-jurisdiccion/plan.md`). Es una propuesta pendiente de revisión jurídica.
 >
 > - **Esquemas y tablas:** esquema funcional nuevo `jurisdiction` con `jurisdiction.jurisdiction_config`, que reemplaza a `core.jurisdiction_config` del Doc. 03 hasta la v0.5 (nunca se migró ni contaba entre las 80): 80 + 1 = **81 tablas en 10 esquemas funcionales**.
-> - **Columnas y reglas:** la tabla guarda el original (`BYTEA` de hasta 1 MiB, excepción temporal del ADR 0036), su SHA‑256, el contenido en JSONB, el resultado de validación con las versiones del esquema y del validador, y los datos de cada transición, con `CHECK` de estado y de segregación, dos disparadores, RLS y permisos de `liv_app` por columna (véase `jurisdiction`).
+> - **Columnas y reglas:** la tabla guarda el original (`BYTEA` de hasta 1 MiB, excepción temporal del ADR 0036, propuesto en la misma feature), su SHA‑256, el contenido en JSONB, el resultado de validación con las versiones del esquema y del validador, y los datos de cada transición, con `CHECK` de estado y de segregación, dos disparadores, RLS y permisos de `liv_app` por columna (véase `jurisdiction`).
 > - **FK:** `ledger.tax_obligation` (`jurisdiction_config_id`, `administration_id`) pasa a apuntar a `jurisdiction.jurisdiction_config (id, administration_id)`.
 > - **Notas:** `tax.tax_rate`, `tax.tax_calendar`, `tax.penalty_rule`, `documents.legal_instrument` y `ledger.revenue_distribution` las llenará, desde lo publicado, la feature de cada tabla.
 > - **Autorización:** migrar la tabla con la lista previa a Flyway abierta (H2‑1). Véase «Checklist de aceptación previo a Flyway».
@@ -295,7 +295,7 @@ erDiagram
 
 **Tablas y funciones:**
 
-- `documents.legal_instrument` — Registro de normas, resoluciones y actos regulatorios. **ERD 2.5:** las normas de la sección `normas` de la configuración publicada las registrará la feature de la opción 1.3; el publicador de `jurisdiction` las entrega por la fachada de `documents`, porque `documents` no puede leer `jurisdiction` sin cerrar un ciclo (decisión 1 de la feature 008).
+- `documents.legal_instrument` — Registro de normas, resoluciones y actos regulatorios. **ERD 2.5:** las normas de la sección `normas` de la configuración publicada las registrará la feature de la opción 1.3. La propuesta es que el publicador de `jurisdiction` las entregue por la fachada de `documents`, porque `documents` no puede leer `jurisdiction` sin cerrar un ciclo (decisión 1 de la feature 008); lo confirma esa feature con su ADR.
 - `documents.document` — Repositorio de archivos electrónicos con integridad criptográfica.
 - `documents.legal_act` — Actos administrativos con firma, estado y ejecutoria.
 - `documents.notification` — Prueba de envío, entrega y notificación legal de actos.
@@ -584,7 +584,7 @@ erDiagram
 - `tax.tax_rate` — Tarifas y umbrales por vigencia, jurisdicción y clase. **ERD 2.5:** la llenará, desde la configuración de jurisdicción publicada, la feature que la cree (decisión 1 de la feature 008; regla 8 de `jurisdiction`).
 - `tax.tax_calendar` — Vencimientos y fechas de descuentos por administración y año. **ERD 2.5:** la llenará, desde la configuración de jurisdicción publicada, la feature que la cree (decisión 1 de la feature 008; regla 8 de `jurisdiction`).
 - `tax.tax_benefit` — Descuentos, exenciones y alivios tributarios autorizados.
-- `tax.penalty_rule` — Reglas de sanciones tributarias legalmente aplicables. En la 2.2 la publicación de la configuración de jurisdicción puede materializar en ella `cartera.sanciones`, como las tarifas se materializan en `tax.tax_rate`. **ERD 2.5:** la llenará, desde la configuración de jurisdicción publicada, la feature que la cree (decisión 1 de la feature 008; regla 8 de `jurisdiction`). Cambios de la 2.2:
+- `tax.penalty_rule` — Reglas de sanciones tributarias legalmente aplicables. Hasta la 2.4 decía que la publicación de la configuración de jurisdicción podía materializar en ella `cartera.sanciones`, como las tarifas en `tax.tax_rate`. **ERD 2.5:** la llenará, desde la configuración de jurisdicción publicada, la feature que la cree (decisión 1 de la feature 008; regla 8 de `jurisdiction`). Cambios de la 2.2:
   - `rule_code` reemplaza a `penalty_type`; `active` y `status` (`VIGENTE`, `POR_CONFIRMAR` o `PENDIENTE`) dicen si la regla se aplica y con qué estado;
   - `applies_if` es la condición de aplicación (por ejemplo, `SISTEMA_DECLARACION`);
   - `tax_cap_rate` (tope como fracción del impuesto) reemplaza a `maximum_amount`, y `minimum_uvt` reemplaza a `minimum_amount`: la sanción mínima se guarda en UVT, no en pesos, porque el valor en pesos depende del año.
@@ -1475,7 +1475,7 @@ erDiagram
         UUID superseded_by FK
         TIMESTAMPTZ superseded_at
     }
-    jurisdiction_jurisdiction_config ||--o| jurisdiction_jurisdiction_config : compared_with_id
+    jurisdiction_jurisdiction_config ||--o{ jurisdiction_jurisdiction_config : compared_with_id
     jurisdiction_jurisdiction_config ||--o| jurisdiction_jurisdiction_config : superseded_by
 ```
 
@@ -1486,7 +1486,7 @@ erDiagram
   - `administration_id` (`UUID NOT NULL`, FK a `core.tax_administration (id)`) y `fiscal_year` (`SMALLINT NOT NULL`), con la FK compuesta (`administration_id`, `fiscal_year`) a `tax.administration_fiscal_year`, que ya tiene ese `UNIQUE`;
   - `version_number` (`INTEGER NOT NULL`, `CHECK (version_number > 0)`): el número que le toca (008-26), el de la última versión publicada de la vigencia más uno, o 1. No es el que declara el archivo: si no coinciden, CJ17 da un error y la carga queda *Con errores* con este número;
   - `file_sha256` (`CHAR(64) NOT NULL`, `CHECK (file_sha256 ~ '^[0-9a-f]{64}$')`), calculado al recibir el archivo;
-  - `original_file` (`BYTEA NOT NULL`, `CHECK (octet_length(original_file) BETWEEN 1 AND 1048576)`): el archivo tal como llegó. Es la excepción temporal del ADR 0036 y reemplaza a `source_storage_key` del Doc. 03 hasta la v0.5, que llega con la feature de la opción 1.3;
+  - `original_file` (`BYTEA NOT NULL`, `CHECK (octet_length(original_file) BETWEEN 1 AND 1048576)`): el archivo tal como llegó. Es la excepción temporal del ADR 0036 (propuesto en la misma feature) y reemplaza a `source_storage_key` del Doc. 03 hasta la v0.5, que llega con la feature de la opción 1.3;
   - `content` (`JSONB NOT NULL`): el árbol que dio el cargador seguro. JSONB guarda los números como `numeric`, con su escala (`0.10` sigue siendo `0.10`);
   - `schema_version` (`VARCHAR(10)`): el `esquema_version` declarado. Solo puede ser nulo en *Con errores*, cuando CJ01 no pudo leerlo (`CHECK`);
   - `validator_version` (`VARCHAR(20) NOT NULL`): la versión `MAYOR.MENOR.PARCHE` del validador (Doc. 03 §5.4), con `CHECK` de forma;
@@ -1537,7 +1537,7 @@ erDiagram
    - `UPDATE` solo de `status` y de las columnas de las transiciones (`approved_*`, `approval_marks`, `approved_validation_digest`, `rejected_*`, `annulled_*`, `published_*` y `superseded_*`);
    - ningún `DELETE`. Desde que se guarda, el archivo, su SHA‑256, su contenido, su resultado, su número y sus datos de carga no cambian (permisos por columna), y tampoco los de aprobación una vez aprobada (disparador).
 7. **Esquema.** La migración crea el esquema `jurisdiction`, con `GRANT USAGE` a `liv_app`.
-8. **Qué no hace la publicación.** Publicar no llena otras tablas (decisión 1 de la H1 de la feature 008): `tax.tax_rate`, `tax.tax_calendar`, `tax.base_adjustment_rule` (Doc. 03 §5.2; aún no está en el catálogo), `tax.penalty_rule`, `documents.legal_instrument` y `ledger.revenue_distribution` siguen sin migrar, y las llena la feature de cada tabla desde lo publicado, escuchando el evento de la publicación (Doc. 03 §5.3).
+8. **Qué no hace la publicación.** Publicar no llena otras tablas (decisión 1 de la H1 de la feature 008): `tax.tax_rate`, `tax.tax_calendar`, `tax.base_adjustment_rule` (Doc. 03 §5.2; aún no está en el catálogo), `tax.penalty_rule`, `documents.legal_instrument` y `ledger.revenue_distribution` siguen sin migrar, y las llena la feature de cada tabla desde lo publicado: las de `tax` y `ledger`, escuchando el evento de la publicación (Doc. 03 §5.3); `documents.legal_instrument`, como dice su nota en `documents`.
 
 ## AUDIT — Auditoría e integraciones (3 tablas)
 
@@ -1629,7 +1629,7 @@ erDiagram
 
 | Esquema | Tabla | Para qué |
 |---|---|---|
-| `platform` | `app_role`, `app_permission`, `role_permission` | Roles, permisos y qué permisos tiene cada rol (matriz en Doc. 01 §4.1). El rol de una persona llega del proveedor de identidad |
+| `platform` | `app_role`, `app_permission`, `role_permission` | Roles, permisos y qué permisos tiene cada rol (matrices en el Doc. 01 §4.1, §4.2 y §5). El rol de una persona llega del proveedor de identidad |
 | `platform` | `event_publication` | Eventos entre módulos que aún no se procesan (Spring Modulith). No se dibuja: su estructura es la de Spring Modulith |
 | `platform` | `shedlock` | Bloqueo de las tareas programadas de la API: con varias réplicas, una sola a la vez. No se dibuja: es la tabla estándar de ShedLock |
 | `bff` | `spring_session`, `spring_session_attributes` | Sesiones del BFF en el servidor; los *tokens* van cifrados en un atributo |
