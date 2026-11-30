@@ -2,7 +2,7 @@
 
 > **Proyecto:** Liquidación del impuesto anual de vehículos automotores
 > **Depende de:** `00_Decisiones_y_Hoja_de_Ruta.md` (ADR 0002, 0003, 0005, 0006, 0008, 0009, 0012, 0013, 0016, 0017)
-> **Versión:** 1.6 — 2026-11-19, §11.1 con la publicación automática de `liv-components` (fila «Distribución» y figura; ADR 0042, feature 002). La 1.5 (2026-11-18) trajo §3.2 y §11.2 con el SDD por rebanadas verticales (ADR 0040): la revisión del diseño es la H1 y el enlace del *frame* va en el *issue* de la rebanada. La 1.4 (2026-11-16) trajo el glosario del §15 con la vigencia de la administración, sus estados y la lista de preparación (feature 007). La 1.3 (2026-11-13) trajo la figura del §3.2 con las flechas `audit → tax`, `tax → platform` y `tax → shared` y una nota sobre su lectura (ADR 0035, feature 007). La 1.2 (2026-11-11) incorporó el validador CJ01–CJ16, los saldos como vista normal y los formatos del archivo bancario, alineados con los Docs. 03 v0.5 y 04 v0.2 y el ERD 2.2 (feature 005). La 1.1 (2026-11-08) cambió §5.3 por la feature 004 (esquema de la configuración de jurisdicción). La versión 1.0 se **aprobó** el 2026-11-01 (ADR 0001–0020 aceptados)
+> **Versión:** 1.7 — 2026-11-30, §3.1 y §3.2 con el módulo `jurisdiction` de la feature 008 (ADR 0037, propuesto): su esquema propio deja de ser una propuesta, y la figura gana `jurisdiction → platform`, `jurisdiction → shared` y `audit → jurisdiction`. La 1.6 (2026-11-19) trajo §11.1 con la publicación automática de `liv-components` (fila «Distribución» y figura; ADR 0042, feature 002). La 1.5 (2026-11-18) trajo §3.2 y §11.2 con el SDD por rebanadas verticales (ADR 0040): la revisión del diseño es la H1 y el enlace del *frame* va en el *issue* de la rebanada. La 1.4 (2026-11-16) trajo el glosario del §15 con la vigencia de la administración, sus estados y la lista de preparación (feature 007). La 1.3 (2026-11-13) trajo la figura del §3.2 con las flechas `audit → tax`, `tax → platform` y `tax → shared` y una nota sobre su lectura (ADR 0035, feature 007). La 1.2 (2026-11-11) incorporó el validador CJ01–CJ16, los saldos como vista normal y los formatos del archivo bancario, alineados con los Docs. 03 v0.5 y 04 v0.2 y el ERD 2.2 (feature 005). La 1.1 (2026-11-08) cambió §5.3 por la feature 004 (esquema de la configuración de jurisdicción). La versión 1.0 se **aprobó** el 2026-11-01 (ADR 0001–0020 aceptados)
 > **Alcance:** vistas de contexto y contenedores, módulos, arquitectura interna, motor de reglas, patrones, datos, API, frontend, procesos masivos, integraciones y estructura del repositorio. Sin código.
 
 ---
@@ -78,7 +78,7 @@ Un módulo por contexto de negocio, alineado con los esquemas del ERD y con el m
 | `platform` | `platform` | — | Transversal técnico: seguridad, contexto de inquilino, auditoría, motor genérico de ingesta (§6), exportación a Excel, almacenamiento, trabajos asíncronos | Técnico |
 | `core` | `core` | 1.1, 1.2, 2.x | Entidades territoriales, administraciones, contribuyentes, vehículos, matrículas, vínculos de propiedad, estado tributario | CRUD simplificado + reglas puntuales |
 | `documents` | `documents` | 1.3 | Normas, soportes y expediente documental | CRUD simplificado |
-| `jurisdiction` | `jurisdiction`¹ | 1.5.9 | Configuración de jurisdicción: ingesta del YAML, validador CJ01–CJ16, publicación, *snapshot* inmutable de reglas | Hexagonal completo |
+| `jurisdiction` | `jurisdiction`¹ | 1.5.9 | Configuración de jurisdicción: ingesta del YAML, validador CJ01–CJ18, publicación, *snapshot* inmutable de reglas | Hexagonal completo |
 | `valuation` | `valuation` | 1.5.2–1.5.4, 2.6 | Catálogos de avalúos, importación de tablas del Ministerio, homologación vehículo ↔ avalúo | Hexagonal completo |
 | `tax` | `tax` | 1.4, 1.5.5–1.5.8, 3.x | Vigencias, tarifas, calendario, beneficios, motor de liquidación, liquidación individual, simulador, corridas masivas | Hexagonal completo |
 | `ledger` | `ledger` | 4.x | Obligaciones, recibos, pagos, conciliación, imputación, saldos a favor, reversiones, distribución, participación 20 % | Hexagonal completo |
@@ -87,7 +87,7 @@ Un módulo por contexto de negocio, alineado con los esquemas del ERD y con el m
 | `audit` | `audit` | consultas de auditoría | Bitácora inmutable y eventos de integración | Técnico |
 | `reporting` | — (solo lectura) | 1.6.x, 3.6, 4.7 | Consultas transversales, exportaciones, reporte SIBGA (1.6.7) | Lectura (jOOQ sobre vistas publicadas) |
 
-¹ El Doc. 03 §5.6 ubica `jurisdiction_config` en el esquema `core`. Se propone un esquema propio para cumplir la regla "un módulo, un esquema"; es un ajuste al modelo de datos a validar.
+¹ Esquema propio, por la regla "un módulo, un esquema": `jurisdiction.jurisdiction_config` (ERD 2.5 y Doc. 03 v0.6 §5.6; decisión 23 de la feature 008, aprobada en su H2). Hasta la v0.5, el Doc. 03 la ubicaba en `core`.
 
 ### 3.2 Reglas de dependencia
 
@@ -99,6 +99,8 @@ flowchart BT
     DOC[documents] --> PL
     JUR[jurisdiction] --> DOC
     JUR --> CORE
+    JUR --> PL
+    JUR --> SK
     VAL[valuation] --> JUR
     VAL --> CORE
     TAX[tax] --> VAL
@@ -111,6 +113,7 @@ flowchart BT
     AUD[audit] --> CORE
     AUD --> PL
     AUD --> TAX
+    AUD --> JUR
     REP[reporting] -. vistas publicadas .-> TAX & LED & VAL
     TAX == "evento LiquidacionEmitida" ==> LED
     LED == "evento PagoImputado" ==> POR
@@ -118,7 +121,7 @@ flowchart BT
 
 Las flechas continuas son dependencias. Las flechas `==>` con nombre de evento indican hacia dónde fluye el evento, no una dependencia: quien consume un evento depende del paquete raíz de quien lo publica, y esa flecha se agrega con la feature que lo consume (por ejemplo, `ledger → tax`, con su ADR).
 
-`audit` escucha los eventos de vigencia que `tax` publica en su paquete raíz (ADR 0035), como los de `core` (ADR 0025). Hacia `shared` solo se dibujan las flechas que un ADR aprobó (`platform` y `tax`). `tax → documents`, que traerá la lista de preparación de las vigencias, es una flecha futura con su propio ADR (feature de la opción 1.3) y no está en la figura.
+`audit` escucha los eventos de vigencia que `tax` publica en su paquete raíz (ADR 0035), como los de `core` (ADR 0025), y los de la configuración que publica `jurisdiction` (ADR 0037). Hacia `shared` solo se dibujan las flechas que un ADR aprobó (`platform`, `tax` y `jurisdiction`). `jurisdiction` lee la vigencia con un puerto de su paquete raíz que implementa `tax` (`FiscalYearDirectory`), así que no depende de `tax`; y su dominio solo depende de `shared` (ADR 0037). `jurisdiction → documents` está en la figura, pero la feature 008 no la usa: la usará la feature de la opción 1.3. `tax → documents`, que traerá la lista de preparación de las vigencias, es una flecha futura con su propio ADR (feature de la opción 1.3) y no está en la figura.
 
 | Regla | Verificación automática |
 |---|---|

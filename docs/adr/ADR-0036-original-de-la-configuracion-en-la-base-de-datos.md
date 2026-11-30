@@ -1,0 +1,53 @@
+# ADR-0036 · El original de la configuración de jurisdicción en la base de datos (excepción temporal)
+
+- **Estado:** Propuesto
+- **Fecha:** 2026-11-30
+- **Decisores:** responsable del proyecto, que aprobó la decisión en la H1 de la feature 008 (decisión 10, 2026-11-16) y el modelo que la usa en su H2 (H2‑2 y H2‑11, 2026-11-17); la acepta en la H3 del PR que agrega este ADR (equipo de una persona, `AGENTS.md` §4.3)
+- **Documentos relacionados:** `spec/features/008-configuracion-jurisdiccion/spec.md` (decisión 10, criterios 008-04, 008-05, 008-07 y 008-41); `spec/features/008-configuracion-jurisdiccion/plan.md` («Ajustes al modelo de datos», H2‑2, H2‑8 y «Amenazas»); `docs/arquitectura/02` §7; `docs/funcional/03` §5.6; ERD 2.5 (esquema `jurisdiction`); ADR 0010, 0020 y 0032
+
+## Contexto
+
+La opción 1.5.9 (feature 008) carga el archivo YAML de configuración de jurisdicción de cada vigencia y debe guardar el **original sin cambios**, con su SHA‑256, para poder descargarlo después y reproducir lo que se validó y se publicó (008-04, 008-05 y 008-41; Doc. 01 §2, principio 4).
+
+El `docs/arquitectura/02` §7 fija los controles de todo archivo cargado: escaneo con ClamAV antes de cualquier lectura, guarda en un almacenamiento de objetos con versionado y bloqueo (inmutable) y descarga por URL firmada de corta duración. Ninguna de esas piezas existe todavía: llegan con la feature de la opción 1.3 (normas y soportes, con su PDF), que es la primera que necesita guardar documentos de forma general.
+
+Construir ahora el almacenamiento de objetos y ClamAV solo para la 1.5.9 adelantaría decisiones de la 1.3 (servicio, cubos, políticas, retención) y alargaría una feature que ya es grande. Por otro lado, el archivo de la 1.5.9 es pequeño, es texto, lo lee un cargador seguro que rechaza lo que no entiende (ADR 0032 y 0034, `docs/arquitectura/02` §7, fila «YAML») y nunca se interpreta fuera de ese cargador.
+
+## Opciones consideradas
+
+1. **Construir ya el almacenamiento de objetos y ClamAV** (decisión 10, alternativa descartada). Cumple el §7 completo, pero adelanta las decisiones de la 1.3 y agrega infraestructura nueva al entorno local y a AWS (ADR 0020) en una feature de configuración.
+2. **Guardar el original en la base de datos, acotado y temporal.** Cumple la inmutabilidad y la integridad con lo que ya existe (PostgreSQL, permisos por columna y disparadores), sin antivirus, y deja una deuda con fecha de fin.
+3. **No guardar el original, solo el contenido leído.** Pierde los bytes exactos, el SHA‑256 deja de poder comprobarse y la descarga de 008-04 no sería el archivo cargado.
+
+## Decisión
+
+Opción 2, como **excepción temporal** al `docs/arquitectura/02` §7, solo para el original de la configuración de jurisdicción:
+
+- **Dónde:** la columna `original_file` (`BYTEA NOT NULL`) de `jurisdiction.jurisdiction_config` (ERD 2.5), con `CHECK (octet_length(original_file) BETWEEN 1 AND 1048576)`: de 1 byte a **1 MiB**.
+- **Qué se guarda:** solo **texto UTF‑8 que el cargador seguro aceptó**. Un archivo que el cargador rechaza (`CG-06`, Doc. 01 §2), por su tamaño, su codificación o su contenido, no se guarda: solo se audita el intento con su SHA‑256. El SHA‑256 se calcula al recibir los bytes y se guarda en `file_sha256`.
+- **Inmutable:** desde que se guarda, `liv_app` no puede cambiar el original ni su SHA‑256 (permisos por columna, sin `DELETE`; ERD 2.5, regla 6 de `jurisdiction`). Una corrección es una carga nueva.
+- **Descarga:** la sirve la API, nunca por URL directa al almacenamiento, después de comprobar el permiso `jurisdiction.config.download`, siempre como adjunto (`Content-Disposition: attachment`), con `Content-Type: application/octet-stream`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` y un nombre que genera el servidor. Cada descarga queda en la auditoría (008-04).
+- **Sin antivirus, con el riesgo acotado:** el archivo no se escanea. Lo compensan que solo se guarda texto UTF‑8 que el cargador aceptó, que nunca se interpreta fuera de ese cargador y que solo se entrega como adjunto con `nosniff`, sin mostrarse en línea.
+- **Fin de la excepción:** con la **feature de la opción 1.3 o antes de producción, lo que llegue primero**. Esa feature (o la que se adelante para cumplir este plazo):
+  - trae ClamAV y el almacenamiento de objetos del §7;
+  - **escanea los originales ya guardados** en `original_file`;
+  - **los migra** al almacenamiento de objetos con una migración que conserva su SHA‑256 (los bytes guardados y los migrados deben dar el mismo `file_sha256`), y cambia la columna por la referencia al objeto (`source_storage_key` del Doc. 03 hasta la v0.5), con *expand/contract*;
+  - cambia la descarga a la URL firmada del §7.
+- **Alcance:** la excepción vale solo para este archivo. Ningún otro archivo cargado se guarda en la base de datos por este ADR.
+
+## Consecuencias
+
+- **Positivas:**
+  - la 1.5.9 guarda el original exacto, inmutable y descargable sin infraestructura nueva;
+  - la publicación y la validación leen los bytes guardados en la misma base de datos y en la misma transacción, sin una llamada externa que pueda fallar a mitad de camino (008-39);
+  - el SHA‑256 se puede comprobar en cualquier momento contra los bytes guardados.
+- **Negativas o costos:**
+  - archivos sin antivirus hasta la 1.3: es un riesgo aceptado, acotado por el cargador seguro, el tamaño, el tipo de contenido y la descarga como adjunto;
+  - los originales ocupan la base de datos (hasta 1 MiB por carga) y van en sus respaldos, que crecen con cada carga, también con las rechazadas por el validador (*Con errores*);
+  - queda una migración pendiente con fecha de fin, que la feature 1.3 o la que llegue antes de producción no puede olvidar: su condición está en la spec de la 008 («Fuera de alcance») y en este ADR.
+- **Qué cambia en el repositorio:**
+  - la tabla del doc. 00 §6, con la fila 0036;
+  - el `docs/arquitectura/02` §7, con la remisión a este ADR en las filas «Antivirus», «Integridad» y «Descarga», y su versión;
+  - en el *backend* (feature 008): la columna `original_file` con su `CHECK` y sus permisos, y la descarga con sus cabeceras;
+  - el ERD 2.5 y el Doc. 03 v0.6 §5.6 ya describen la columna;
+  - la feature de la opción 1.3 hereda las obligaciones de «Fin de la excepción».
