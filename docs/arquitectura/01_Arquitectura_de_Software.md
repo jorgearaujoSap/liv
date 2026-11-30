@@ -2,7 +2,7 @@
 
 > **Proyecto:** Liquidación del impuesto anual de vehículos automotores
 > **Depende de:** `00_Decisiones_y_Hoja_de_Ruta.md` (ADR 0002, 0003, 0005, 0006, 0008, 0009, 0012, 0013, 0016, 0017)
-> **Versión:** 1.7 — 2026-11-30, §3.1 y §3.2 con el módulo `jurisdiction` de la feature 008 (ADR 0037): su esquema propio deja de ser una propuesta, el validador pasa a CJ01–CJ18 (§3.1 y §5.2; Doc. 03 v0.6), y la figura gana `jurisdiction → platform`, `jurisdiction → shared` y `audit → jurisdiction`. La 1.6 (2026-11-19) trajo §11.1 con la publicación automática de `liv-components` (fila «Distribución» y figura; ADR 0042, feature 002). La 1.5 (2026-11-18) trajo §3.2 y §11.2 con el SDD por rebanadas verticales (ADR 0040): la revisión del diseño es la H1 y el enlace del *frame* va en el *issue* de la rebanada. La 1.4 (2026-11-16) trajo el glosario del §15 con la vigencia de la administración, sus estados y la lista de preparación (feature 007). La 1.3 (2026-11-13) trajo la figura del §3.2 con las flechas `audit → tax`, `tax → platform` y `tax → shared` y una nota sobre su lectura (ADR 0035, feature 007). La 1.2 (2026-11-11) incorporó el validador CJ01–CJ16, los saldos como vista normal y los formatos del archivo bancario, alineados con los Docs. 03 v0.5 y 04 v0.2 y el ERD 2.2 (feature 005). La 1.1 (2026-11-08) cambió §5.3 por la feature 004 (esquema de la configuración de jurisdicción). La versión 1.0 se **aprobó** el 2026-11-01 (ADR 0001–0020 aceptados)
+> **Versión:** 1.8 — 2026-11-30, §3.2, §5.3 y §6 con el motor de ingesta de la feature 008 (ADR 0038): la interfaz con nombre como forma de usar otro módulo, cuándo se construye cada materialización, el diagrama de estados sin `RECIBIDO` ni `RECHAZADO` como estados guardados y las piezas que ya existen. La 1.7 (2026-11-30) trajo §3.1 y §3.2 con el módulo `jurisdiction` de la feature 008 (ADR 0037): su esquema propio deja de ser una propuesta, el validador pasa a CJ01–CJ18 (§3.1 y §5.2; Doc. 03 v0.6), y la figura gana `jurisdiction → platform`, `jurisdiction → shared` y `audit → jurisdiction`. La 1.6 (2026-11-19) trajo §11.1 con la publicación automática de `liv-components` (fila «Distribución» y figura; ADR 0042, feature 002). La 1.5 (2026-11-18) trajo §3.2 y §11.2 con el SDD por rebanadas verticales (ADR 0040): la revisión del diseño es la H1 y el enlace del *frame* va en el *issue* de la rebanada. La 1.4 (2026-11-16) trajo el glosario del §15 con la vigencia de la administración, sus estados y la lista de preparación (feature 007). La 1.3 (2026-11-13) trajo la figura del §3.2 con las flechas `audit → tax`, `tax → platform` y `tax → shared` y una nota sobre su lectura (ADR 0035, feature 007). La 1.2 (2026-11-11) incorporó el validador CJ01–CJ16, los saldos como vista normal y los formatos del archivo bancario, alineados con los Docs. 03 v0.5 y 04 v0.2 y el ERD 2.2 (feature 005). La 1.1 (2026-11-08) cambió §5.3 por la feature 004 (esquema de la configuración de jurisdicción). La versión 1.0 se **aprobó** el 2026-11-01 (ADR 0001–0020 aceptados)
 > **Alcance:** vistas de contexto y contenedores, módulos, arquitectura interna, motor de reglas, patrones, datos, API, frontend, procesos masivos, integraciones y estructura del repositorio. Sin código.
 
 ---
@@ -126,7 +126,7 @@ Las flechas continuas son dependencias. Las flechas `==>` con nombre de evento i
 | Regla | Verificación automática |
 |---|---|
 | Las dependencias forman un grafo acíclico; las flechas de la figura son las únicas permitidas | Spring Modulith (`ModularityTest`) |
-| Un módulo usa a otro solo a través de su **paquete raíz** (fachadas y eventos publicados); sus subpaquetes son internos | Spring Modulith (`ModularityTest`) |
+| Un módulo usa a otro solo a través de su **paquete raíz** (fachadas y eventos publicados) o de una **interfaz con nombre** de Spring Modulith que aprobó un ADR (la primera, `platform.ingestion`, ADR 0038); sus demás subpaquetes son internos | Spring Modulith (`ModularityTest`); que la interfaz con nombre la aprobó un ADR, la revisión |
 | Cuando el efecto puede ser asíncrono o va "hacia atrás", la comunicación es por **evento de dominio**, no por llamada directa. Ej.: `tax` publica `LiquidacionEmitida` y `ledger` crea la obligación | Revisión del diseño técnico de la spec (H1 del doc. 05) |
 | `reporting` no lee tablas internas: solo vistas `v_*` que cada módulo publica como contrato de lectura | Permisos de BD del rol de reportes + ArchUnit |
 | Un módulo nuevo, o una dependencia nueva entre módulos, exige un ADR | `ModuleCatalogTest` (catálogo de módulos) + revisión |
@@ -219,36 +219,41 @@ El mismo diseño (cadena de pasos puros con traza) se aplica a:
 ### 5.3 Configuración de jurisdicción como contrato
 
 - El esquema de la configuración es del backend: vive en `backend/contracts/jsonschema/config-jurisdiccion/<esquema_version>.json` y se publica como *release* (`jsonschema-config-jurisdiccion-v<versión>`) al integrarse en `main` (ADR 0032, feature 004).
-- El CI del backend valida sus configuraciones de prueba contra el esquema; el CI de la raíz validará los ejemplos de `docs/funcional/anexos/` contra el esquema **publicado** (doc. 04 §2, regla IN‑11). Esto último llega con la feature 1.5.9; mientras tanto, las pruebas del backend validan copias de los anexos.
+- El CI del backend valida sus configuraciones de prueba contra el esquema; el CI de la raíz validará los ejemplos de `docs/funcional/anexos/` contra el esquema **publicado** (doc. 04 §2, regla IN‑11). Esto último no llega con la feature 1.5.9 sino con una feature aparte, la del validador de los anexos y su CI (decisión 19 de la feature 008); mientras tanto, las pruebas del backend validan copias de los anexos.
 - Una versión publicada del esquema es inmutable: el CI de cada PR falla si cambia su archivo. Un cambio de esquema es una versión nueva, en un archivo nuevo; la plantilla y las configuraciones existentes la adoptan en PR posteriores.
-- Al publicarse, la configuración se materializa en las tablas (`tax.tax_rate`, `tax.tax_calendar`…) **y** se conserva el contenido completo en JSONB. El motor usa el *snapshot* publicado, nunca el archivo.
+- La configuración publicada se materializa en las tablas (`tax.tax_rate`, `tax.tax_calendar`…) **y** se conserva el contenido completo en JSONB. El motor usa el *snapshot* publicado, nunca el archivo.
+- **Cuándo se construye cada materialización** (decisión 1 de la feature 008; Doc. 03 v0.6 §5.2): publicar en la 1.5.9 solo guarda la copia inmutable (el original y su contenido). Cada feature que cree una tabla (1.3, 1.5.5 a 1.5.8, Módulo 4) agrega el paso que la llena desde lo publicado, también desde las versiones ya publicadas, una vez, de forma idempotente y auditada, escuchando el evento de la publicación, después de ella y no en su misma transacción. A `documents` no le puede llegar por el evento, porque `documents` no puede depender de `jurisdiction` sin cerrar un ciclo: la propuesta es que lo llene el publicador de `jurisdiction` por la fachada de `documents`, y lo confirma la feature de la opción 1.3 con su ADR.
 
 ---
 
 ## 6. Motor genérico de ingesta (staging)
 
-El patrón aparece al menos cinco veces (D4). Se construye una sola vez en `platform` y cada módulo aporta las piezas variables.
+El patrón aparece al menos cinco veces (D4). Se construye una sola vez en `platform` y cada módulo aporta las piezas variables. Vive en `platform.ingestion`, publicado como interfaz con nombre de Spring Modulith (ADR 0038).
 
 ```mermaid
 stateDiagram-v2
-    [*] --> RECIBIDO : hash SHA-256, antivirus, almacenamiento
-    RECIBIDO --> RECHAZADO : duplicado (mismo SHA-256)
-    RECIBIDO --> CARGADO : lectura en streaming a staging
-    CARGADO --> VALIDADO : reglas sin errores
-    CARGADO --> CON_ERRORES
-    VALIDADO --> APROBADO : aprobador ≠ cargador
-    VALIDADO --> RECHAZADO
-    APROBADO --> PUBLICADO : transacción atómica e idempotente
-    PUBLICADO --> REEMPLAZADO : nueva versión
+    [*] --> CARGADA : recepción con SHA-256 y lectura segura
+    CARGADA --> CON_ERRORES : reglas con errores
+    CARGADA --> VALIDADA : reglas sin errores
+    VALIDADA --> APROBADA : aprobador ≠ cargador
+    VALIDADA --> RECHAZADA : aprobador, con motivo
+    VALIDADA --> ANULADA : el cargador, con motivo
+    APROBADA --> PUBLICADA : transacción atómica e idempotente
+    APROBADA --> RECHAZADA : aprobador, con motivo
+    PUBLICADA --> REEMPLAZADA : nueva versión publicada
 ```
+
+Es el ciclo de vida de la configuración de jurisdicción (1.5.9), el primer uso del motor: sus ocho estados son los del Doc. 03 §5.3 (decisión 7 de la feature 008). Otra carga con otros estados (por ejemplo, el lote de la 1.5.3, cuyos estados fijan el Doc. 01 §6.4 y el ERD) agrega su ciclo de vida con su ADR (ADR 0038). `CARGADA` es solo de paso: la carga y la validación van en la misma operación y una carga nunca se queda ahí. Desde la versión 1.8 de este documento, `RECIBIDO` y `RECHAZADO` ya no son estados guardados: un archivo que se rechaza antes de interpretarlo (por su tamaño, su codificación o su contenido) o que duplica una versión (`CG-03`) no se guarda. De los rechazos antes de interpretar, solo `CG-06` dentro del tope duro del cuerpo se audita, con su código y su SHA‑256; `CG-03` no, y por encima del tope queda solo en el registro técnico. Los rechazos por segregación (`CG-01`) también se auditan (Doc. 01 §2 y §8). El rechazo de un aprobador es el estado `RECHAZADA`, y la anulación del cargador, `ANULADA`.
+
+**Qué piezas se construyen primero** (ADR 0038). La 1.5.9 construye solo las que necesita: la recepción con SHA‑256 y los topes del cuerpo, la máquina de estados con la segregación, el coordinador de la carga y de las transiciones y el registro de los intentos rechazados. El *staging* por filas, el registro de filas originales y normalizadas, la vista previa, el antivirus y el almacenamiento inmutable los agrega la primera carga que los necesite (la 1.5.3, o la feature de la opción 1.3 con el ADR 0036).
 
 | Pieza común (`platform`) | Pieza variable (módulo) |
 |---|---|
 | Recepción, SHA‑256, antivirus, almacenamiento inmutable | Lector del formato (XLSX del Ministerio, YAML, archivo del banco, reporte del departamento, cartera) |
-| Máquina de estados y segregación cargador ≠ aprobador | Conjunto de reglas de validación con sus códigos |
+| Máquina de estados (en la 1.5.9, la suya; ADR 0038) y segregación cargador ≠ aprobador | Conjunto de reglas de validación con sus códigos |
 | Registro de filas originales (`original_data`) y normalizadas | Publicador: qué escribe en las tablas definitivas |
-| Reporte de errores y advertencias, vista previa, exportación | Reglas de reconocimiento de advertencias |
-| Auditoría de cada transición | — |
+| Vista previa, exportación | Reglas de reconocimiento de advertencias; reporte de errores y advertencias (en la 1.5.9, del módulo) |
+| Registro de los intentos rechazados | Auditoría de cada transición (en la 1.5.9, los eventos del módulo) |
 
 | Uso | Menú | Módulo |
 |---|---|---|
