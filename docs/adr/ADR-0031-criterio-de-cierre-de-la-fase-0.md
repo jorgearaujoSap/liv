@@ -1,6 +1,6 @@
 # ADR-0031 · Criterio de cierre de la Fase 0: entorno local y CI en verde, sin *staging*
 
-- **Estado:** Aceptado; modificado en parte por el ADR 0036 (MinIO y ClamAV del F0‑06: la 1.5.9, primera feature que sube archivos, no los trae)
+- **Estado:** Aceptado
 - **Fecha:** 2026-11-07
 - **Decisores:** responsable del proyecto, que lo decidió en la sesión del 2026-11-07 al preparar la entrega del proyecto a un desarrollador (equipo de una persona, `AGENTS.md` §4.3)
 - **Documentos relacionados:** `docs/arquitectura/00` §8 y §8.1 (criterio de salida y entregables F0‑01 a F0‑12); ADR 0030 (pruebas de navegador en local); `spec/constitution/roadmap.md`; `ESTADO.md` §3
