@@ -2,7 +2,7 @@
 
 > **Proyecto:** Liquidación del impuesto anual de vehículos automotores
 > **Depende de:** `00_Decisiones_y_Hoja_de_Ruta.md` (ADR 0002, 0003, 0005, 0006, 0008, 0009, 0012, 0013, 0016, 0017)
-> **Versión:** 1.7 — 2026-11-30, §3.1 y §3.2 con el módulo `jurisdiction` de la feature 008 (ADR 0037, propuesto): su esquema propio deja de ser una propuesta, y la figura gana `jurisdiction → platform`, `jurisdiction → shared` y `audit → jurisdiction`. La 1.6 (2026-11-19) trajo §11.1 con la publicación automática de `liv-components` (fila «Distribución» y figura; ADR 0042, feature 002). La 1.5 (2026-11-18) trajo §3.2 y §11.2 con el SDD por rebanadas verticales (ADR 0040): la revisión del diseño es la H1 y el enlace del *frame* va en el *issue* de la rebanada. La 1.4 (2026-11-16) trajo el glosario del §15 con la vigencia de la administración, sus estados y la lista de preparación (feature 007). La 1.3 (2026-11-13) trajo la figura del §3.2 con las flechas `audit → tax`, `tax → platform` y `tax → shared` y una nota sobre su lectura (ADR 0035, feature 007). La 1.2 (2026-11-11) incorporó el validador CJ01–CJ16, los saldos como vista normal y los formatos del archivo bancario, alineados con los Docs. 03 v0.5 y 04 v0.2 y el ERD 2.2 (feature 005). La 1.1 (2026-11-08) cambió §5.3 por la feature 004 (esquema de la configuración de jurisdicción). La versión 1.0 se **aprobó** el 2026-11-01 (ADR 0001–0020 aceptados)
+> **Versión:** 1.7 — 2026-11-30, §3.1 y §3.2 con el módulo `jurisdiction` de la feature 008 (ADR 0037): su esquema propio deja de ser una propuesta, el validador pasa a CJ01–CJ18 (§3.1 y §5.2; Doc. 03 v0.6), y la figura gana `jurisdiction → platform`, `jurisdiction → shared` y `audit → jurisdiction`. La 1.6 (2026-11-19) trajo §11.1 con la publicación automática de `liv-components` (fila «Distribución» y figura; ADR 0042, feature 002). La 1.5 (2026-11-18) trajo §3.2 y §11.2 con el SDD por rebanadas verticales (ADR 0040): la revisión del diseño es la H1 y el enlace del *frame* va en el *issue* de la rebanada. La 1.4 (2026-11-16) trajo el glosario del §15 con la vigencia de la administración, sus estados y la lista de preparación (feature 007). La 1.3 (2026-11-13) trajo la figura del §3.2 con las flechas `audit → tax`, `tax → platform` y `tax → shared` y una nota sobre su lectura (ADR 0035, feature 007). La 1.2 (2026-11-11) incorporó el validador CJ01–CJ16, los saldos como vista normal y los formatos del archivo bancario, alineados con los Docs. 03 v0.5 y 04 v0.2 y el ERD 2.2 (feature 005). La 1.1 (2026-11-08) cambió §5.3 por la feature 004 (esquema de la configuración de jurisdicción). La versión 1.0 se **aprobó** el 2026-11-01 (ADR 0001–0020 aceptados)
 > **Alcance:** vistas de contexto y contenedores, módulos, arquitectura interna, motor de reglas, patrones, datos, API, frontend, procesos masivos, integraciones y estructura del repositorio. Sin código.
 
 ---
@@ -87,7 +87,7 @@ Un módulo por contexto de negocio, alineado con los esquemas del ERD y con el m
 | `audit` | `audit` | consultas de auditoría | Bitácora inmutable y eventos de integración | Técnico |
 | `reporting` | — (solo lectura) | 1.6.x, 3.6, 4.7 | Consultas transversales, exportaciones, reporte SIBGA (1.6.7) | Lectura (jOOQ sobre vistas publicadas) |
 
-¹ Esquema propio, por la regla "un módulo, un esquema": `jurisdiction.jurisdiction_config` (ERD 2.5 y Doc. 03 v0.6 §5.6; decisión 23 de la feature 008, aprobada en su H2). Hasta la v0.5, el Doc. 03 la ubicaba en `core`.
+¹ Esquema propio, por la regla "un módulo, un esquema": `jurisdiction.jurisdiction_config` (ERD 2.5 y Doc. 03 v0.6 §5.6; decisión 23 de la H1 de la feature 008, con el modelo aprobado en su H2, H2‑2). Hasta la v0.5, el Doc. 03 la ubicaba en `core`.
 
 ### 3.2 Reglas de dependencia
 
@@ -214,7 +214,7 @@ El mismo diseño (cadena de pasos puros con traza) se aplica a:
 - la **cascada de homologación** de 8 niveles (Doc. 03 §4): cada nivel es un eslabón que resuelve o pasa al siguiente;
 - la **imputación** de pagos (Doc. 04 §5): proporcional dentro de la obligación según el art. 804 ET;
 - la **distribución del recaudo** (Doc. 04 §7): una estrategia por modalidad activa;
-- el **validador de la configuración** (CJ01–CJ16) y los validadores de archivos (R0xx, F0xx).
+- el **validador de la configuración** (CJ01–CJ18) y los validadores de archivos (R0xx, F0xx).
 
 ### 5.3 Configuración de jurisdicción como contrato
 
