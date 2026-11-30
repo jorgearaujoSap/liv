@@ -266,7 +266,7 @@ Reglas del ciclo de vida (v0.6; decisiones 2, 7, 8 y 9 de la feature 008). Son p
 Tabla `jurisdiction.jurisdiction_config`, en el esquema propio `jurisdiction` (v0.6; ERD 2.5, donde está el detalle). Reemplaza a `core.jurisdiction_config` de la v0.5, que nunca se migró: conserva el nombre y cambia de esquema. Una fila por carga («versión»):
 
 - **Identidad:** `id`, `administration_id`, `fiscal_year` (con FK a la vigencia de la administración) y `version_number`.
-- **El archivo:** `file_sha256`, calculado al recibirlo; `original_file`, los bytes tal como llegaron, de hasta 1 MiB y solo texto UTF‑8 que el cargador seguro aceptó (excepción temporal del ADR 0036, propuesto en la misma feature, que reemplaza a `source_storage_key` hasta la feature de la opción 1.3); y `content` (JSONB), el contenido leído, con los decimales exactos.
+- **El archivo:** `file_sha256`, calculado al recibirlo; `original_file`, los bytes tal como llegaron, de hasta 1 MiB y solo texto UTF‑8 que el cargador seguro aceptó (excepción temporal del ADR 0036, propuesto en la misma feature, que reemplaza a `source_storage_key` hasta la feature de la opción 1.3 o antes de producción, lo que llegue primero); y `content` (JSONB), el contenido leído, con los decimales exactos.
 - **La validación:** `schema_version`, `validator_version`, `validation_result` (hallazgos, lista de revisión y comparación CJ11), `validation_digest` (identifica el resultado) y `compared_with_id` (la versión publicada contra la que se comparó).
 - **El ciclo de vida:** `status` (§5.3) y quién y cuándo cargó, aprobó (con sus marcas y el resultado que revisó), rechazó o anuló (con su motivo), publicó y la reemplazó (`superseded_by`).
 
