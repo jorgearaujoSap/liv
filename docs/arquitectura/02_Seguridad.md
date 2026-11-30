@@ -2,7 +2,7 @@
 
 > **Proyecto:** Liquidación del impuesto anual de vehículos automotores
 > **Depende de:** `00_Decisiones_y_Hoja_de_Ruta.md` (ADR 0004, 0010, 0011) · `01_Arquitectura_de_Software.md`
-> **Versión:** 1.3 — 2026-11-20, §11 con el riesgo residual de envenenar la caché de `main` (issue 239). La 1.2 (2026-11-20) trajo §12 con el agente que aprueba la publicación de `liv-components` con la confirmación de la persona en el chat (ADR 0043). La 1.1 (2026-11-19) trajo §11 y §12 con la publicación automática (ADR 0042, feature 002). La versión 1.0 se **aprobó** el 2026-11-01 (ADR 0001–0020 aceptados)
+> **Versión:** 1.4 — 2026-11-30, §7 con la excepción temporal del original de la configuración de jurisdicción en la base de datos (ADR 0036; feature 008). La 1.3 (2026-11-20) trajo §11 con el riesgo residual de envenenar la caché de `main` (issue 239). La 1.2 (2026-11-20) trajo §12 con el agente que aprueba la publicación de `liv-components` con la confirmación de la persona en el chat (ADR 0043). La 1.1 (2026-11-19) trajo §11 y §12 con la publicación automática (ADR 0042, feature 002). La versión 1.0 se **aprobó** el 2026-11-01 (ADR 0001–0020 aceptados)
 > **Advertencia:** el marco normativo se resume para fines de diseño y debe validarlo el área jurídica.
 
 ---
@@ -156,12 +156,12 @@ Suite obligatoria con Testcontainers: un usuario de la administración A no pued
 |---|---|
 | Tipo de archivo | Validado por contenido (firma del archivo), no por extensión. Lista blanca por tipo de carga |
 | Tamaño | Límite por tipo de carga, configurado en `parametros_sistema` |
-| Antivirus | Escaneo con ClamAV antes de cualquier lectura; el archivo infectado se rechaza y se audita |
+| Antivirus | Escaneo con ClamAV antes de cualquier lectura; el archivo infectado se rechaza y se audita. Excepción temporal: el original de la configuración de jurisdicción (opción 1.5.9) no se escanea hasta la feature de la opción 1.3 o antes de producción, lo que llegue primero, que escanea los ya guardados (ADR 0036) |
 | XLSX | Lectura en *streaming* con protección contra bombas ZIP (límite de relación de compresión y de tamaño descomprimido) y entidades XML externas deshabilitadas |
 | YAML | Carga segura: sin construcción de tipos arbitrarios, límite de alias y de profundidad (ataque *billion laughs*), validación contra el esquema antes de interpretar |
 | CSV | Codificación y separador declarados (ERD, reglas de carga CSV); límite de columnas y longitud de campo |
-| Integridad | SHA‑256 calculado al recibir; el archivo se guarda en almacenamiento con versionado y bloqueo de objetos (inmutable) |
-| Descarga | Por URL firmada de corta duración, emitida tras verificar el permiso, y auditada |
+| Integridad | SHA‑256 calculado al recibir; el archivo se guarda en almacenamiento con versionado y bloqueo de objetos (inmutable). Excepción temporal: el original de la configuración de jurisdicción va en la base de datos (`BYTEA` de hasta 1 MiB, solo texto UTF‑8 que el cargador seguro aceptó), inmutable por permisos, hasta que esa feature lo migre conservando su SHA‑256 (ADR 0036) |
+| Descarga | Por URL firmada de corta duración, emitida tras verificar el permiso, y auditada. Excepción temporal: el original de la configuración de jurisdicción lo sirve la API, tras verificar el permiso, siempre como adjunto (`application/octet-stream`, `nosniff`, `Cache-Control: no-store` y un nombre `.yaml` que genera el servidor), y queda auditado (ADR 0036) |
 | Exportaciones | Neutralización de inyección de fórmulas; expiración y borrado automático del archivo generado |
 
 ---
