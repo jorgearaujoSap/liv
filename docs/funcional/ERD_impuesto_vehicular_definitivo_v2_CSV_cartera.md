@@ -1,8 +1,16 @@
 # ERD definitivo propuesto — Impuesto vehicular
 
-> Basado en el catálogo lógico inicial de 63 tablas y 563 campos (65 tablas desde la versión 2.1, 79 desde la 2.2 y 80 desde la 2.3). Validación estructural; no supone aprobación jurídica ni despliegue de PostgreSQL.
+> Basado en el catálogo lógico inicial de 63 tablas y 563 campos (65 tablas desde la versión 2.1, 79 desde la 2.2, 80 desde la 2.3 y 81 desde la 2.5). Validación estructural; no supone aprobación jurídica ni despliegue de PostgreSQL.
 >
-> **Versión:** 2.4 — precisa la descripción de `tax.fiscal_year` por la enmienda 4 de la feature 007 · Vigencias fiscales (menú 1.4), que el responsable funcional aprobó en la H1 (2026-11-16) y en la H2 (2026-11-16; «Decisiones de la H2 (E4)» de `spec/features/007-vigencias-fiscales/plan.md`). Una administración puede crear vigencias de 2002 al año siguiente al año en curso, en cualquier orden (V‑02 y V‑05 del Doc. 01 v0.6, §5). **El modelo no cambia:** ni la tabla, ni sus `CHECK`, ni sus años (1999 a 2100), ni el conteo, que sigue en **80 tablas**. Solo cambia la descripción de `tax.fiscal_year`, que decía que su rango técnico «no decide qué vigencias históricas se cargarán» (pendiente 5), y ahora dice que **V‑05 fija el límite inferior** (2002). Una nota en `tax` explica por qué el comentario de la migración `V202611131000` quedó desactualizado. Es una propuesta pendiente de revisión jurídica.
+> **Versión:** 2.5 — registra el modelo de la feature 008 · Configuración de jurisdicción (menú 1.5.9): el responsable funcional lo aprobó como alcance en la H1 (decisión 23, 2026-11-16) y aprobó el detalle en la H2 (H2‑1 y H2‑2, 2026-11-17; «Ajustes al modelo de datos» de `spec/features/008-configuracion-jurisdiccion/plan.md`). Es una propuesta pendiente de revisión jurídica.
+>
+> - **Esquemas y tablas:** esquema funcional nuevo `jurisdiction` con `jurisdiction.jurisdiction_config`, que reemplaza a `core.jurisdiction_config` del Doc. 03 hasta la v0.5 (nunca se migró ni contaba entre las 80): 80 + 1 = **81 tablas en 10 esquemas funcionales**.
+> - **Columnas y reglas:** la tabla guarda el original (`BYTEA` de hasta 1 MiB, excepción temporal del ADR 0036), su SHA‑256, el contenido en JSONB, el resultado de validación con las versiones del esquema y del validador, y los datos de cada transición, con `CHECK` de estado y de segregación, dos disparadores, RLS y permisos de `liv_app` por columna (véase `jurisdiction`).
+> - **FK:** `ledger.tax_obligation` (`jurisdiction_config_id`, `administration_id`) pasa a apuntar a `jurisdiction.jurisdiction_config (id, administration_id)`.
+> - **Notas:** `tax.tax_rate`, `tax.tax_calendar`, `tax.penalty_rule`, `documents.legal_instrument` y `ledger.revenue_distribution` las llenará, desde lo publicado, la feature de cada tabla.
+> - **Autorización:** migrar la tabla con la lista previa a Flyway abierta (H2‑1). Véase «Checklist de aceptación previo a Flyway».
+>
+> **Versión 2.4:** precisa la descripción de `tax.fiscal_year` por la enmienda 4 de la feature 007 · Vigencias fiscales (menú 1.4), que el responsable funcional aprobó en la H1 (2026-11-16) y en la H2 (2026-11-16; «Decisiones de la H2 (E4)» de `spec/features/007-vigencias-fiscales/plan.md`). Una administración puede crear vigencias de 2002 al año siguiente al año en curso, en cualquier orden (V‑02 y V‑05 del Doc. 01 v0.6, §5). **El modelo no cambia:** ni la tabla, ni sus `CHECK`, ni sus años (1999 a 2100), ni el conteo, que sigue en **80 tablas**. Solo cambia la descripción de `tax.fiscal_year`, que decía que su rango técnico «no decide qué vigencias históricas se cargarán» (pendiente 5), y ahora dice que **V‑05 fija el límite inferior** (2002). Una nota en `tax` explica por qué el comentario de la migración `V202611131000` quedó desactualizado. Es una propuesta pendiente de revisión jurídica.
 >
 > **Versión 2.3:** registra los ajustes al modelo de la feature 007 · Vigencias fiscales (menú 1.4): el responsable funcional los aprobó como alcance en la H1 (decisión 3, 2026-11-12) y aprobó el detalle en la H2 (decisiones resueltas el 2026-11-12 y plan aprobado el 2026-11-13; H2‑1, H2‑2 y H2‑4, en «Decisiones de la H2» de `spec/features/007-vigencias-fiscales/plan.md`). El año fiscal sigue siendo nacional, y el estado de la vigencia y la habilitación de la liquidación pasan a una tabla nueva por administración. Es el primer cambio del modelo que se migra con una feature de negocio: las dos tablas de `tax` las crea la migración de la feature 007.
 >
@@ -56,6 +64,8 @@ erDiagram
     valuation_vehicle_valuation ||--o{ tax_tax_assessment : appraised
     tax_tax_rate ||--o{ tax_tax_assessment : priced
     tax_tax_assessment ||--o{ ledger_tax_obligation : assessed
+    jurisdiction_jurisdiction_config ||--o{ ledger_tax_obligation : rules
+    tax_administration_fiscal_year ||--o{ jurisdiction_jurisdiction_config : configures
     ledger_tax_obligation ||--o{ ledger_obligation_component : divided
     ledger_tax_obligation ||--o{ ledger_tax_account_movement : booked
     ledger_payment ||--o{ ledger_payment_allocation : allocated
@@ -285,7 +295,7 @@ erDiagram
 
 **Tablas y funciones:**
 
-- `documents.legal_instrument` — Registro de normas, resoluciones y actos regulatorios.
+- `documents.legal_instrument` — Registro de normas, resoluciones y actos regulatorios. **ERD 2.5:** las normas de la sección `normas` de la configuración publicada las registrará la feature de la opción 1.3; el publicador de `jurisdiction` las entrega por la fachada de `documents`, porque `documents` no puede leer `jurisdiction` sin cerrar un ciclo (decisión 1 de la feature 008).
 - `documents.document` — Repositorio de archivos electrónicos con integridad criptográfica.
 - `documents.legal_act` — Actos administrativos con firma, estado y ejecutoria.
 - `documents.notification` — Prueba de envío, entrega y notificación legal de actos.
@@ -571,10 +581,10 @@ erDiagram
   - `assessments_enabled` (`BOOLEAN NOT NULL DEFAULT false`) con `CHECK (NOT assessments_enabled)`: en la feature 007 la liquidación nunca se habilita. La regla definitiva (con *Habilitada* y quizá *Cerrada*) la pone la feature de la opción 1.5.1 con su migración, cuando se responda el cierre y la reapertura (Doc. 01 §11, pendiente 7);
   - `created_by` (`UUID NOT NULL`) y `updated_by` (`UUID`), con FK compuestas (`created_by`, `administration_id`) y (`updated_by`, `administration_id`) a `core.admin_user (id, administration_id)`;
   - `created_at` (`TIMESTAMPTZ NOT NULL DEFAULT now()`) y `updated_at` (`TIMESTAMPTZ`).
-- `tax.tax_rate` — Tarifas y umbrales por vigencia, jurisdicción y clase.
-- `tax.tax_calendar` — Vencimientos y fechas de descuentos por administración y año.
+- `tax.tax_rate` — Tarifas y umbrales por vigencia, jurisdicción y clase. **ERD 2.5:** la llenará, desde la configuración de jurisdicción publicada, la feature que la cree (decisión 1 de la feature 008; regla 8 de `jurisdiction`).
+- `tax.tax_calendar` — Vencimientos y fechas de descuentos por administración y año. **ERD 2.5:** la llenará, desde la configuración de jurisdicción publicada, la feature que la cree (decisión 1 de la feature 008; regla 8 de `jurisdiction`).
 - `tax.tax_benefit` — Descuentos, exenciones y alivios tributarios autorizados.
-- `tax.penalty_rule` — Reglas de sanciones tributarias legalmente aplicables. En la 2.2 la publicación de la configuración de jurisdicción puede materializar en ella `cartera.sanciones`, como las tarifas se materializan en `tax.tax_rate`:
+- `tax.penalty_rule` — Reglas de sanciones tributarias legalmente aplicables. En la 2.2 la publicación de la configuración de jurisdicción puede materializar en ella `cartera.sanciones`, como las tarifas se materializan en `tax.tax_rate`. **ERD 2.5:** la llenará, desde la configuración de jurisdicción publicada, la feature que la cree (decisión 1 de la feature 008; regla 8 de `jurisdiction`). Cambios de la 2.2:
   - `rule_code` reemplaza a `penalty_type`; `active` y `status` (`VIGENTE`, `POR_CONFIRMAR` o `PENDIENTE`) dicen si la regla se aplica y con qué estado;
   - `applies_if` es la condición de aplicación (por ejemplo, `SISTEMA_DECLARACION`);
   - `tax_cap_rate` (tope como fracción del impuesto) reemplaza a `maximum_amount`, y `minimum_uvt` reemplaza a `minimum_amount`: la sanción mínima se guarda en UVT, no en pesos, porque el valor en pesos depende del año.
@@ -616,7 +626,7 @@ erDiagram
 4. **Permisos de `liv_app` sobre `tax.administration_fiscal_year`.** `SELECT` e `INSERT` sobre la tabla; `UPDATE` solo sobre `status`, `updated_by` y `updated_at`; ningún `UPDATE` de `assessments_enabled` y ningún `DELETE`. Una vigencia creada no se borra.
 5. **Esquema y versión de PostgreSQL.** La migración crea el esquema `tax` con `GRANT USAGE` a `liv_app` y comprueba que exista `uuidv7()` (PostgreSQL 18), porque la primera migración del repositorio solo exige la versión 16.
 6. **FK futuras hacia la vigencia.** La feature 007 migra solo las dos tablas de arriba; las FK de las demás hacia el año o la vigencia las decide la feature de cada tabla:
-   - **Tablas con FK a `fiscal_year`:** `tax.tax_rate`, `tax.tax_calendar`, `tax.tax_benefit`, `tax.penalty_rule`, `tax.tax_assessment`, `valuation.valuation_catalog`, `valuation.vehicle_reference_match` y `ledger.tax_obligation` (relaciones externas de `valuation` y `ledger`), y `core.jurisdiction_config` (Doc. 03 §5.6: tiene la columna `fiscal_year`; su FK la decide la feature de la opción 1.5.9; queda fuera de las 80 tablas).
+   - **Tablas con FK a `fiscal_year`:** `tax.tax_rate`, `tax.tax_calendar`, `tax.tax_benefit`, `tax.penalty_rule`, `tax.tax_assessment`, `valuation.valuation_catalog`, `valuation.vehicle_reference_match` y `ledger.tax_obligation` (relaciones externas de `valuation` y `ledger`). `jurisdiction.jurisdiction_config` (ERD 2.5, antes `core.jurisdiction_config`) apunta a la vigencia por (`administration_id`, `fiscal_year`), con la FK que crea la migración de la feature 008.
    - **Datos nacionales:** apuntarán a `tax.fiscal_year (year)`.
    - **Datos de una administración:** apuntarán a la fila de `tax.administration_fiscal_year`, ya sea por (`administration_id`, `fiscal_year`) o por (`id`, `administration_id`): lo decide cada feature.
    - **Tablas mixtas** (por ejemplo, con `administration_id` nulo en una regla nacional): una FK compuesta con una columna nula no se comprueba, así que llevarán además la FK simple a `tax.fiscal_year (year)`.
@@ -918,7 +928,7 @@ erDiagram
 - `ledger.credit_balance` — Saldos a favor y su origen (`origin_type` y `origin_payment_id`). **Guarda el monto de origen** (`original_amount`, antes `available_amount`): lo disponible se calcula restando de él los usos de `ledger.credit_balance_use` que no estén `RECHAZADA` ni `REVERSADA`. `CHECK (original_amount > 0)`.
 - `ledger.credit_balance_use` — Compensaciones y devoluciones de un saldo a favor (Doc. 04 §6.1): `use_type`, `amount > 0`, `status` (`SOLICITADA`, `APROBADA`, `GIRADA` y `RECHAZADA` en una devolución; `SOLICITADA`, `APROBADA`, `RECHAZADA` y `REVERSADA` en una compensación), el `CREDIT_COMPENSATION` que genera y el acto que ordena la devolución. Una devolución no tiene movimiento: `CHECK (use_type <> 'DEVOLUCION' OR account_movement_id IS NULL)`. Un uso con movimiento no se rechaza, se reversa y queda `REVERSADA` en la misma transacción del `REVERSAL`, con lo que el saldo se restituye: `CHECK (status <> 'RECHAZADA' OR account_movement_id IS NULL)`. `administration_id` y FK compuestas, también hacia `tax_account_movement`. Cada uso se registra en una transacción que bloquea la fila del saldo (`SELECT … FOR UPDATE`), para que dos usos simultáneos no superen el monto de origen.
 - `ledger.distribution_batch` — Planilla de distribución por beneficiario y período (`GENERADA → APROBADA → GIRADA → CONFIRMADA`). `administration_id`, FK compuestas y `CHECK (approved_by <> generated_by)`.
-- `ledger.revenue_distribution` — Distribución del recaudo tributario según participaciones territoriales. Recibe `administration_id` y agrega `distribution_batch_id`, `component_type` y `days_to_transfer` (Doc. 04 §11, punto 5); con FK compuestas (`payment_allocation_id` y `distribution_batch_id`, cada una con `administration_id`) y RLS. Un ajuste negativo por un pago reversado ya girado va en la siguiente planilla.
+- `ledger.revenue_distribution` — Distribución del recaudo tributario según participaciones territoriales. **ERD 2.5:** los porcentajes de cada modalidad los tomará, de la configuración de jurisdicción publicada, la feature del Módulo 4 que la cree (decisión 1 de la feature 008). Recibe `administration_id` y agrega `distribution_batch_id`, `component_type` y `days_to_transfer` (Doc. 04 §11, punto 5); con FK compuestas (`payment_allocation_id` y `distribution_batch_id`, cada una con `administration_id`) y RLS. Un ajuste negativo por un pago reversado ya girado va en la siguiente planilla.
 - `ledger.participation_report` — Reporte de recaudo del departamento o del banco, en *staging* (modalidad C, Doc. 04 §8). `administration_id`, `UNIQUE` (`administration_id`, `file_sha256`) (CA‑4.05) y `CHECK (approved_by <> uploaded_by)`.
 - `ledger.participation_report_row` — Fila íntegra del reporte, una por declaración pagada con dirección en el municipio. `administration_id`, FK compuesta (`report_id`, `administration_id`) y `UNIQUE` (`report_id`, `source_row_number`).
 - `ledger.participation_match` — Resultado de conciliar una fila del reporte con el extracto: `CONCILIADO`, `DIFERENCIA_VALOR`, `NO_GIRADO`, `GIRO_TARDIO` o `GIRO_SIN_SOPORTE`. `report_row_id` es nulo en un abono sin soporte. `administration_id` y FK compuestas, también hacia la reclamación.
@@ -950,7 +960,7 @@ erDiagram
 - `ledger.tax_obligation.fiscal_year` → `tax.fiscal_year`
 - `ledger.tax_obligation.administration_id` → `core.tax_administration`
 - `ledger.tax_obligation.declared_address_municipality_id` → `core.territorial_entity`
-- `ledger.tax_obligation.jurisdiction_config_id` → `core.jurisdiction_config`, con `administration_id` en una FK compuesta. Es la tabla que define el Doc. 03 §5.6; el catálogo de este ERD todavía no la incluye, y la crea la feature de la configuración de jurisdicción (opción 1.5.9)
+- `ledger.tax_obligation` (`jurisdiction_config_id`, `administration_id`) → `jurisdiction.jurisdiction_config (id, administration_id)` (ERD 2.5; antes apuntaba a `core.jurisdiction_config`, que nunca se migró). La tabla de destino la crea la feature de la opción 1.5.9; `ledger.tax_obligation` todavía no existe y la migra el Módulo 4
 - `ledger.obligation_component.source_document_id` → `documents.document`
 - `ledger.tax_account_movement.source_document_id` → `documents.document`
 - `ledger.payment.taxpayer_id` → `core.taxpayer`
@@ -1428,6 +1438,107 @@ erDiagram
 - `enforcement.measure_notification.response_document_id` → `documents.document`
 - `enforcement.measure_release.legal_act_id` → `documents.legal_act`
 
+## JURISDICTION — Configuración de jurisdicción (1 tabla)
+
+Nuevo en la 2.5 (feature 008, opción 1.5.9; decisión 23 de su H1 y H2‑2 de su H2). Guarda cada carga del archivo de configuración de jurisdicción de una vigencia (Doc. 03 §5), con su original, su contenido, su resultado de validación y su ciclo de vida. Reemplaza a `core.jurisdiction_config` del Doc. 03 hasta la v0.5, que nunca se migró ni estaba entre las 80 tablas: la tabla conserva su nombre y cambia de esquema, como proponía `docs/arquitectura/01` §3.1 (nota 1).
+
+```mermaid
+erDiagram
+    jurisdiction_jurisdiction_config {
+        UUID id PK
+        UUID administration_id FK
+        SMALLINT fiscal_year FK
+        INTEGER version_number
+        CHAR_64 file_sha256
+        BYTEA original_file
+        JSONB content
+        VARCHAR_10 schema_version
+        VARCHAR_20 validator_version
+        JSONB validation_result
+        CHAR_64 validation_digest
+        UUID compared_with_id FK
+        VARCHAR_20 status
+        UUID uploaded_by FK
+        TIMESTAMPTZ uploaded_at
+        UUID approved_by FK
+        TIMESTAMPTZ approved_at
+        JSONB approval_marks
+        CHAR_64 approved_validation_digest
+        UUID rejected_by FK
+        TIMESTAMPTZ rejected_at
+        VARCHAR_500 rejection_reason
+        UUID annulled_by FK
+        TIMESTAMPTZ annulled_at
+        VARCHAR_500 annulment_reason
+        UUID published_by FK
+        TIMESTAMPTZ published_at
+        UUID superseded_by FK
+        TIMESTAMPTZ superseded_at
+    }
+    jurisdiction_jurisdiction_config ||--o| jurisdiction_jurisdiction_config : compared_with_id
+    jurisdiction_jurisdiction_config ||--o| jurisdiction_jurisdiction_config : superseded_by
+```
+
+**Tablas y funciones:**
+
+- `jurisdiction.jurisdiction_config` — Una fila por **carga** del archivo de una vigencia; en la interfaz, «versión». Columnas:
+  - `id` (`UUID`, clave, `DEFAULT uuidv7()`);
+  - `administration_id` (`UUID NOT NULL`, FK a `core.tax_administration (id)`) y `fiscal_year` (`SMALLINT NOT NULL`), con la FK compuesta (`administration_id`, `fiscal_year`) a `tax.administration_fiscal_year`, que ya tiene ese `UNIQUE`;
+  - `version_number` (`INTEGER NOT NULL`, `CHECK (version_number > 0)`): el número que le toca (008-26), el de la última versión publicada de la vigencia más uno, o 1. No es el que declara el archivo: si no coinciden, CJ17 da un error y la carga queda *Con errores* con este número;
+  - `file_sha256` (`CHAR(64) NOT NULL`, `CHECK (file_sha256 ~ '^[0-9a-f]{64}$')`), calculado al recibir el archivo;
+  - `original_file` (`BYTEA NOT NULL`, `CHECK (octet_length(original_file) BETWEEN 1 AND 1048576)`): el archivo tal como llegó. Es la excepción temporal del ADR 0036 y reemplaza a `source_storage_key` del Doc. 03 hasta la v0.5, que llega con la feature de la opción 1.3;
+  - `content` (`JSONB NOT NULL`): el árbol que dio el cargador seguro. JSONB guarda los números como `numeric`, con su escala (`0.10` sigue siendo `0.10`);
+  - `schema_version` (`VARCHAR(10)`): el `esquema_version` declarado. Solo puede ser nulo en *Con errores*, cuando CJ01 no pudo leerlo (`CHECK`);
+  - `validator_version` (`VARCHAR(20) NOT NULL`): la versión `MAYOR.MENOR.PARCHE` del validador (Doc. 03 §5.4), con `CHECK` de forma;
+  - `validation_result` (`JSONB NOT NULL`): los hallazgos, la lista de revisión y la comparación CJ11;
+  - `validation_digest` (`CHAR(64) NOT NULL`): el SHA‑256 de la forma canónica de los hallazgos y de la lista de revisión, que identifica el resultado;
+  - `compared_with_id` (`UUID`): la versión publicada contra la que se comparó (CJ11), nula en la primera. FK compuesta (`compared_with_id`, `administration_id`, `fiscal_year`) a la misma tabla, para que no sea de otra vigencia, y `CHECK (compared_with_id <> id)`;
+  - `status` (`VARCHAR(20) NOT NULL`), con `CHECK (status IN ('CON_ERRORES', 'VALIDADA', 'APROBADA', 'PUBLICADA', 'REEMPLAZADA', 'RECHAZADA', 'ANULADA'))`, los estados del Doc. 03 §5.3. *Cargada* no se guarda: es solo de paso;
+  - `uploaded_by` (`UUID NOT NULL`) y `uploaded_at` (`TIMESTAMPTZ NOT NULL DEFAULT now()`, lo pone la base de datos);
+  - `approved_by` y `approved_at`, `approval_marks` (`JSONB`: las rutas marcadas como revisadas y la aceptación de las advertencias) y `approved_validation_digest` (`CHAR(64)`: el `validation_digest` que vio y envió el aprobador);
+  - `rejected_by`, `rejected_at` y `rejection_reason` (`VARCHAR(500)`);
+  - `annulled_by`, `annulled_at` y `annulment_reason` (`VARCHAR(500)`);
+  - `published_by` y `published_at`;
+  - `superseded_by` y `superseded_at`: la versión que la reemplazó. FK compuesta (`superseded_by`, `administration_id`, `fiscal_year`) a la misma tabla y `CHECK (superseded_by <> id)`.
+
+  Los actores (`uploaded_by`, `approved_by`, `rejected_by`, `annulled_by` y `published_by`) son `UUID` con FK compuesta (actor, `administration_id`) a `core.admin_user (id, administration_id)`, y los instantes, `TIMESTAMPTZ`.
+
+**Relaciones externas:**
+
+- `jurisdiction.jurisdiction_config.administration_id` → `core.tax_administration`
+- `jurisdiction.jurisdiction_config` (`administration_id`, `fiscal_year`) → `tax.administration_fiscal_year`
+- `jurisdiction.jurisdiction_config.uploaded_by`, `approved_by`, `rejected_by`, `annulled_by` y `published_by` → `core.admin_user`, cada una con `administration_id` en una FK compuesta
+- `ledger.tax_obligation` (`jurisdiction_config_id`, `administration_id`) → `jurisdiction.jurisdiction_config (id, administration_id)` (relaciones externas de `ledger`)
+
+**Reglas del esquema (ERD 2.5):**
+
+1. **Restricciones únicas e índices:**
+   - `UNIQUE (id, administration_id)`, para la FK de `ledger.tax_obligation`;
+   - `UNIQUE (id, administration_id, fiscal_year)`, para las FK de la propia tabla;
+   - `UNIQUE (administration_id, fiscal_year) WHERE status = 'PUBLICADA'`: una sola versión publicada por vigencia (Doc. 03 §5.6);
+   - `UNIQUE (administration_id, fiscal_year) WHERE status IN ('VALIDADA', 'APROBADA')`: una sola versión en curso por vigencia, también con dos cargas a la vez;
+   - `UNIQUE (administration_id, fiscal_year, version_number) WHERE status IN ('PUBLICADA', 'REEMPLAZADA')`: varias cargas pueden tener el mismo número, pero solo una publicada o reemplazada.
+2. **`CHECK` por estado.** Los datos de cada transición existen solo cuando el estado los pide:
+   - `approved_*`, `approval_marks` y `approved_validation_digest` van siempre juntos, nunca a medias: todos en *Aprobada*, *Publicada* y *Reemplazada*; en *Rechazada*, todos si venía de *Aprobada* (para que el historial diga quién la aprobó) y ninguno si venía de *Validada*; ninguno en los demás estados;
+   - *Publicada* y *Reemplazada* tienen `published_*`; *Reemplazada* tiene además `superseded_*`;
+   - *Rechazada* tiene `rejected_*`, con motivo no vacío; *Anulada* tiene `annulled_*`, con motivo no vacío.
+3. **Segregación de funciones** (`docs/arquitectura/02` §4.3): `CHECK (approved_by <> uploaded_by)`, `CHECK (published_by <> uploaded_by)`, `CHECK (rejected_by <> uploaded_by)` y `CHECK (annulled_by = uploaded_by)`. El dominio lo rechaza antes con su código (`CG-01`, Doc. 01 §2). Es una defensa en profundidad con un límite: la base de datos no conoce al usuario de la sesión y confía en que la aplicación escriba el actor real, que sale siempre de la sesión y nunca del cliente.
+4. **Disparadores**, del dueño de los objetos:
+   - `jurisdiction.jurisdiction_config_guard()`, `BEFORE UPDATE`: solo admite las transiciones del Doc. 03 §5.3 (*Validada* → *Aprobada*, *Rechazada* o *Anulada*; *Aprobada* → *Publicada* o *Rechazada*; *Publicada* → *Reemplazada*); rechaza cualquier cambio de una columna que la transición no escribe, así que nada reescribe los datos de una transición anterior (*Aprobada* → *Rechazada* conserva los `approved_*`); y en *Publicada* → *Reemplazada* exige que `superseded_by` sea otra fila de la misma administración y vigencia, en *Aprobada* en ese momento y con `version_number` mayor;
+   - un disparador de restricción diferido hasta el *commit* (`CONSTRAINT TRIGGER … DEFERRABLE INITIALLY DEFERRED`) comprueba que la fila de `superseded_by` quedó *Publicada* en la misma transacción. Así nadie «despublica» una vigencia sin publicar la versión que la reemplaza.
+5. **RLS**, con `ENABLE ROW LEVEL SECURITY` y una política por operación, todas `TO liv_app` y apoyadas en `NULLIF(current_setting('app.administration_id', true), '')::uuid`, como `tax.administration_fiscal_year`:
+   - `SELECT`: las filas de la administración;
+   - `INSERT`: de la administración y solo con `status IN ('CON_ERRORES', 'VALIDADA')`;
+   - `UPDATE`: `USING` sobre la administración y `status IN ('VALIDADA', 'APROBADA', 'PUBLICADA')`, y `WITH CHECK` sobre la administración;
+   - no hay política de `DELETE`: la RLS lo niega.
+6. **Permisos de `liv_app`**, por columna:
+   - `SELECT` de la tabla;
+   - `INSERT` solo de `administration_id`, `fiscal_year`, `version_number`, `file_sha256`, `original_file`, `content`, `schema_version`, `validator_version`, `validation_result`, `validation_digest`, `compared_with_id`, `status` y `uploaded_by`: `id` y `uploaded_at` los pone la base de datos;
+   - `UPDATE` solo de `status` y de las columnas de las transiciones (`approved_*`, `approval_marks`, `approved_validation_digest`, `rejected_*`, `annulled_*`, `published_*` y `superseded_*`);
+   - ningún `DELETE`. Desde que se guarda, el archivo, su SHA‑256, su contenido, su resultado, su número y sus datos de carga no cambian (permisos por columna), y tampoco los de aprobación una vez aprobada (disparador).
+7. **Esquema.** La migración crea el esquema `jurisdiction`, con `GRANT USAGE` a `liv_app`.
+8. **Qué no hace la publicación.** Publicar no llena otras tablas (decisión 1 de la H1 de la feature 008): `tax.tax_rate`, `tax.tax_calendar`, `tax.base_adjustment_rule` (Doc. 03 §5.2; aún no está en el catálogo), `tax.penalty_rule`, `documents.legal_instrument` y `ledger.revenue_distribution` siguen sin migrar, y las llena la feature de cada tabla desde lo publicado, escuchando el evento de la publicación (Doc. 03 §5.3).
+
 ## AUDIT — Auditoría e integraciones (3 tablas)
 
 ```mermaid
@@ -1553,6 +1664,20 @@ _Feature 007: en H2 (decisión H2‑1, resuelta el 2026-11-12 y plan aprobado el
 | Reglas de redondeo, facturación y sanciones | No aplica |
 | Controles de auditoría y permisos de funcionarios | Se cumplirá para lo suyo: auditoría por evento (entidad `tax.administration_fiscal_year`) y permisos de acción con su prueba de matriz |
 | Validar el ERD con expertos tributarios antes de migrar | Resuelto en H2‑1: autorizado sin esa validación, como en la 001 |
+| Cartera histórica, prescripción y cobro coactivo | No aplica |
+
+_Feature 008: en H2 (decisión H2‑1, 2026-11-17) el responsable funcional autorizó migrar **solo** `jurisdiction.jurisdiction_config` con la lista abierta, sin la validación del ERD con expertos tributarios, como en la 001 y la 007: la tabla guarda el archivo y su resultado de validación, no reglas de cálculo. La autorización no se extiende a otras tablas. Para lo que toca esta feature:_
+
+| Punto de la lista | En la feature 008 |
+|---|---|
+| FK de la misma entidad territorial | Se cumple: FK compuestas con `administration_id` (y con `fiscal_year` entre versiones) y RLS |
+| Catálogos publicados congelados | Se cumple para lo suyo: la versión publicada es inmutable (permisos por columna y disparadores) |
+| CSV, *staging*, aprobación por otro usuario, publicación transaccional, `UNIQUE` de catálogo y de lote | En parte: no hay CSV ni *staging* por filas. Sí hay aprobación por otro usuario (`CHECK` y dominio), publicación en una transacción y `UNIQUE` parciales |
+| Índices únicos e intervalos sin solapamientos | Se cumple para lo suyo: una publicada y una en curso por vigencia |
+| Reglas de redondeo, facturación y sanciones | No aplica: se validan y se guardan, no se aplican (Fase 2) |
+| Controles de auditoría y permisos de funcionarios | Se cumple para lo suyo: auditoría por evento (entidad `jurisdiction.jurisdiction_config`) y permisos de acción con su prueba de matriz |
+| Validar el ERD con expertos tributarios antes de migrar | Resuelto en H2‑1: autorizado sin esa validación, como en la 001 y la 007 |
+| Carga histórica, conciliación, *rollback* e idempotencia | En parte: la publicación es atómica y una carga fallida no deja nada |
 | Cartera histórica, prescripción y cobro coactivo | No aplica |
 
 - [ ] Confirmar que cada FK referencia registros de la misma entidad territorial donde corresponda.

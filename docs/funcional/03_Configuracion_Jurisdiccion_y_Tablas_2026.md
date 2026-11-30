@@ -4,7 +4,7 @@
 > **Documentos relacionados:** `01_Menu_y_Cargue_Tablas_Base_Liquidacion.md` · `02_Homologacion_y_Reglas_de_Liquidacion.md` · `04_Cuenta_Corriente_y_Recaudo.md` · `05_Cartera_Intereses_Sanciones_Prescripcion.md`
 > **Insumos analizados:** Tablas 1 a 9 de la Resolución MinTransporte 20253040048935 del 26‑nov‑2025 (XLSX) y el texto de la resolución (PDF).
 > **Entregables asociados:** `config_jurisdiccion_plantilla_2026.yaml` · `Prevalidacion_Tablas_Base_Gravable_2026.xlsx`
-> **Versión:** 0.5 — agrega las secciones `recaudo` y `cartera` de la configuración, las reglas CJ15 y CJ16 y el resultado de Ipiales con CJ01 a CJ16 (antes: 0.4, criterio del 20 % por dirección declarada y descuento efectivo tras redondeo)
+> **Versión:** 0.6 — fija las reglas de la opción 1.5.9 con la feature 008 (H1 del 2026-11-16 y H2 del 2026-11-17): ciclo de vida con *Rechazada* y *Anulada* y los códigos `CJC-01` a `CJC-04` (§5.3); reglas nuevas CJ17 y CJ18, clases de hallazgo, alcance de CJ02, CJ04 a CJ06, CJ08, CJ09, CJ10 y CJ12, y versión del validador (§5.4); cada configuración es completa (§5.5); tabla `jurisdiction.jurisdiction_config` (§5.6); las modalidades solo se activan por el flujo de la 1.5.9 (§9.4 y §9.5). Son propuestas pendientes de revisión jurídica (antes: 0.5, secciones `recaudo` y `cartera`, reglas CJ15 y CJ16 y el resultado de Ipiales con CJ01 a CJ16; 0.4, criterio del 20 % por dirección declarada y descuento efectivo tras redondeo)
 
 ---
 
@@ -156,11 +156,11 @@ Un archivo por **jurisdicción + vigencia** (`config_jurisdiccion_<DANE>_<AÑO>.
 
 ### 5.2 Secciones
 
-| Sección | Contenido | Se materializa en |
+| Sección | Contenido | La llena después la feature de cada tabla (v0.6) |
 |---|---|---|
 | `jurisdiccion` | Tipo (departamento, distrito capital, distrito o municipio), código DANE, administración, NIT, departamento padre, zona de frontera | `core.territorial_entity`, `core.tax_administration` |
 | `competencia` | Modalidades activas (qué vehículos liquida o controla la administración), con su universo y distribución (§9.5) | Filtro de universo en homologación y liquidación; `ledger.revenue_distribution` |
-| `vigencia` | Año, fechas, versión | `tax.fiscal_year` |
+| `vigencia` | Año, fechas, versión | No se materializa: se valida contra la vigencia de la administración (`tax.administration_fiscal_year` y las fechas de `tax.fiscal_year`; CJ17) |
 | `normas` | Resolución, decreto de rangos, leyes, estatuto territorial | `documents.legal_instrument` |
 | `base_gravable` | Multiplicador 1000, llave CTR, atributos por tabla, factura sin IVA, aproximación de cilindraje, fila genérica, similar, ajustes (blindado, antiguo, internación, San Andrés) y su orden | Parámetros de importación y homologación, `tax.base_adjustment_rule` |
 | `sujecion` | Vehículos no gravados, servicio público, criterio para motos eléctricas | Reglas de `core.vehicle_tax_status` |
@@ -179,50 +179,98 @@ Un archivo por **jurisdicción + vigencia** (`config_jurisdiccion_<DANE>_<AÑO>.
 
 Cada regla lleva `estado` (`VIGENTE`, `POR_CONFIRMAR` o `PENDIENTE`) y una referencia a su norma.
 
+**Qué hace la publicación (v0.6; decisión 1 de la feature 008).** Publicar guarda solo la **copia inmutable** de la configuración completa: el archivo original y su contenido (§5.6). Las tablas de la tercera columna no se llenan al publicar: cada feature que cree una de ellas (1.3, 1.5.5 a 1.5.8, Módulo 4) agrega el paso que la llena desde lo publicado, también desde las versiones ya publicadas, una vez, de forma idempotente, sin tocar la copia y con auditoría. Lo hace escuchando el evento de la publicación (§5.3), después de ella y no en su misma transacción. Si se llenan por versión (con la clave `jurisdiction_config_id`) o solo con la *Publicada* de cada vigencia lo decide la primera feature que cree una tabla; la recomendación es por versión, porque cada liquidación guarda su `jurisdiction_config_id`.
+
+**Precedencia (v0.6):** cada configuración es completa y no se combina con otra (§5.5).
+
 ### 5.3 Ciclo de vida (opción 1.5.9, "Configuración de jurisdicción")
 
 ```mermaid
 stateDiagram-v2
     [*] --> CARGADA : Subir YAML + SHA-256
-    CARGADA --> VALIDADA : Validación de esquema y de negocio sin errores
-    CARGADA --> CON_ERRORES
-    VALIDADA --> APROBADA : Aprobador distinto del cargador (jurídico/tributario)
-    APROBADA --> PUBLICADA : Materialización transaccional en tablas
+    CARGADA --> VALIDADA : Validación sin errores
+    CARGADA --> CON_ERRORES : Validación con errores
+    VALIDADA --> APROBADA : Aprobador distinto del cargador
+    VALIDADA --> RECHAZADA : Aprobador, con motivo
+    VALIDADA --> ANULADA : El cargador, con motivo
+    APROBADA --> PUBLICADA : Guarda la copia inmutable
+    APROBADA --> RECHAZADA : Aprobador, con motivo
     PUBLICADA --> REEMPLAZADA : Nueva versión publicada
 ```
 
+Reglas del ciclo de vida (v0.6; decisiones 2, 7, 8 y 9 de la feature 008). Son propuestas pendientes de revisión jurídica:
+
+- **Una carga por archivo.** Cada carga es una versión con su número: el de la última versión publicada de la vigencia más uno, o 1. Se carga y se valida en la misma operación, así que *Cargada* es solo de paso y no se guarda: si la validación no termina, no queda nada. Un archivo que el cargador seguro rechaza antes de interpretarlo no se guarda (`CG-06`, Doc. 01 §2).
+- **Quién hace cada acción** (permisos de acción del Doc. 01 §4.2): carga y anula `CARGADOR_TABLAS`; aprueban, rechazan y publican `JURIDICO` o `APROBADOR_TABLAS`, siempre distintos de quien cargó (`CG-01`); quien publica puede ser quien aprobó.
+- **Rechazar** (desde *Validada* o *Aprobada*) y **anular** (solo el cargador, sobre la suya *Validada*) exigen un motivo (`CG-05`). Una versión *Aprobada* que no se puede publicar se rechaza.
+- **Estados finales:** *Con errores*, *Rechazada*, *Anulada* y *Reemplazada*. Una corrección es siempre una carga nueva.
+- **Una sola versión en curso** (*Validada* o *Aprobada*) y una sola *Publicada* por administración y vigencia. Una *Con errores* no bloquea.
+- **La vigencia** de la administración debe estar *En preparación* (Doc. 01 §5) para cargar y para publicar. La feature de la opción 1.5.1 amplía la regla junto con la vuelta a *En preparación*.
+- **Aprobar** exige marcar como revisada cada regla `POR_CONFIRMAR` y la `tarifa_maxima` de `ELECTRICO` (la lista de revisión de §5.4) y aceptar las advertencias, sobre el resultado de validación que la pantalla mostró y con la versión actual del validador.
+- **Publicar** es atómico: la versión pasa a *Publicada*, la publicada anterior de la vigencia pasa a *Reemplazada* y apunta a la nueva, y se emite el evento de la publicación (administración, vigencia, versión y versión reemplazada), que escuchan la auditoría y las features que llenen sus tablas (§5.2). Dentro de su transacción comprueba que el archivo, el resultado y la versión del validador son los aprobados, que la versión publicada contra la que se comparó (CJ11) sigue siendo la publicada, que la vigencia sigue *En preparación* y que validar de nuevo da los mismos hallazgos. Si algo falla, no cambia nada y la versión sigue *Aprobada*.
+- Una acción que el diagrama no permite desde el estado actual se rechaza con el estado actual y no cambia nada (`CG-02`).
+
+**Códigos de rechazo de la opción 1.5.9** (v0.6; H2‑4 de la feature 008). Se suman a los del motor de ingesta (`CG-01` a `CG-06`, Doc. 01 §2) y a V‑04 (Doc. 01 §5). Una vigencia que no existe en la administración se responde como cualquier recurso ajeno o inexistente (404), sin decir si existe en otra.
+
+| Código | Cuándo | HTTP |
+|---|---|---|
+| `CJC-01` | La vigencia existe pero no está *En preparación*. Una *Cerrada* da V‑04 | 409 |
+| `CJC-02` | Al aprobar, faltan marcas de la lista de revisión o la aceptación de las advertencias, o el resultado que vio el aprobador no es el de la versión. Dice cuántas marcas faltan | 422 |
+| `CJC-03` | Al aprobar, el resultado de validación es de otra versión del validador (por ejemplo, después de un despliegue): la versión se rechaza y se carga de nuevo | 409 |
+| `CJC-04` | Al publicar, falló una de las comprobaciones de la publicación (archivo, resultado, versión del validador, versión publicada, estado de la vigencia o la nueva validación), con su motivo | 409 |
+
 ### 5.4 Validaciones del archivo
+
+**Cómo se informa el resultado (v0.6; decisiones 5, 13, 14 y 17 de la feature 008):**
+
+- **Todas las reglas, todos los hallazgos.** La validación evalúa todas las reglas y da todos sus hallazgos, no solo el primero. Si CJ01 da errores, las demás reglas no se evalúan y el resultado lo dice. Con algún error, la carga queda *Con errores*; sin errores, *Validada*.
+- **Tres clases de hallazgo.** Cada hallazgo tiene su clase, el código de la regla, la ruta del campo y su motivo:
+  - **error:** impide aprobar;
+  - **advertencia:** no impide aprobar; el aprobador la acepta;
+  - **no evaluable:** la regla no se puede comprobar todavía; informa y no se acepta ni bloquea.
+- **Una advertencia por ruta.** Un valor `PENDIENTE` se informa en su ruta; una regla, en la ruta del objeto que tiene su `estado` (también cuando el `PENDIENTE` es su `estado`). Si varias reglas señalan la misma ruta, es una sola advertencia con todos sus códigos. Una ruta con un error no da advertencia.
+- **Lista de revisión.** Cada regla `POR_CONFIRMAR` y la `tarifa_maxima` de `ELECTRICO` (CJ05) entran en la lista que el aprobador marca como revisada (§5.3), con su ruta y su norma. La lista y las advertencias se informan también cuando hay errores, salvo cuando CJ01 da errores.
+- **Sin valores tributarios en el validador.** El validador compara contra lo que dice el propio archivo. Los únicos datos fijos son constantes que no son tributarias y que están en el texto de las reglas, como el DANE 88 de CJ08, los valores de las enumeraciones o un booleano exigido; nunca tarifas, porcentajes, fechas ni montos.
+- **Versión del validador.** El conjunto de reglas CJ tiene una versión `MAYOR.MENOR.PARCHE` que empieza en `1.0.0`: sube el menor con una regla nueva o más estricta, y el parche con una corrección que no cambia ningún resultado de las pruebas *golden* (§9.2). Cada validación y cada publicación guardan esa versión y la del esquema (`schema_version`; §8, punto 9). Hoy no hay acción de volver a validar: la traerá la feature que publique la segunda versión del validador.
+- **Modalidades que liquidan:** las que el archivo declara con `activa: true` y `liquida: true`; no hay una lista en el código.
 
 | Código | Regla |
 |---|---|
-| `CJ01` | El YAML es válido contra el esquema `esquema_version` |
-| `CJ02` | Sin `PENDIENTE` en reglas obligatorias: jurisdicción, tarifas de las categorías usadas, redondeo y calendario; y, solo si alguna modalidad activa liquida, `cartera.intereses_mora` y `cartera.prescripcion`. `cartera.prescripcion.competente` no cuenta: solo hace falta para firmar el acto y CJ16 lo reporta como advertencia. Además, si un campo numérico de `cartera` (fracción o año; las demás clases numéricas no admiten `PENDIENTE` y las rechaza CJ01) está en `PENDIENTE`, la regla que lo contiene (el objeto más cercano con `estado`) también debe estar en `estado: PENDIENTE`; con `VIGENTE` o `POR_CONFIRMAR` es un error. Los `POR_CONFIRMAR` exigen que el aprobador marque la revisión |
-| `CJ03` | Cada `norma` referenciada existe en la sección `normas` |
-| `CJ04` | Los rangos de tarifa son continuos, sin huecos ni solapamientos, y el último es abierto (`null`) |
-| `CJ05` | Tarifa de eléctricos ≤ 1 % (Ley 1964/2019 art. 3) |
-| `CJ06` | La distribución del recaudo suma 100 % |
+| `CJ01` | El YAML es válido contra el esquema de la versión que declara en `esquema_version` (hoy `1.0` o `1.1`), nunca contra otro. Una versión que no existe, o que falta, es un error. Si CJ01 da errores, las demás reglas no se evalúan |
+| `CJ02` | Sin `PENDIENTE` en reglas obligatorias: jurisdicción, tarifas de las categorías usadas, redondeo y calendario, y las que el archivo marque `obligatoria: true`; y, solo si alguna modalidad activa liquida, `cartera.intereses_mora` y `cartera.prescripcion`, aunque traigan `obligatoria: true` (decisión 11 de la feature 008). Las demás obligatorias lo son aunque ninguna modalidad liquide, y CJ02 solo mira las reglas presentes: un municipio que solo recibe el 20 % y no trae `calendario` ni `redondeo` pasa, y si los trae en `PENDIENTE` es un error (H2‑6). `cartera.prescripcion.competente` no cuenta: solo hace falta para firmar el acto y CJ16 lo reporta como advertencia. Además, si un campo numérico de `cartera` (fracción o año; las demás clases numéricas no admiten `PENDIENTE` y las rechaza CJ01) está en `PENDIENTE`, la regla que lo contiene (el objeto más cercano con `estado`) también debe estar en `estado: PENDIENTE`; con `VIGENTE` o `POR_CONFIRMAR` es un error. Los `POR_CONFIRMAR` exigen que el aprobador marque la revisión. Cada otro valor `PENDIENTE` y cada otra regla en `PENDIENTE` son advertencias |
+| `CJ03` | Cada `norma` citada en cualquier parte del archivo existe en la sección `normas`; si no, es un error en la ruta de la cita. No se exige que la norma esté registrada en la opción 1.3 (decisión 22 de la feature 008) |
+| `CJ04` | Los rangos de tarifa de cada categoría **usada** son continuos, sin huecos ni solapamientos (el inferior es exclusivo y el superior inclusivo), el primero empieza en 0 y el último es abierto (`hasta_inclusivo: null`); una categoría usada sin rangos es un error. Una categoría se usa si alguna regla de `categorias` la asigna y, para `PUBLICO`, solo si además `sujecion.servicio_publico.gravado` es `true`. Una categoría que no se usa y no tiene rangos es una advertencia de su regla (decisión 12 de la feature 008) |
+| `CJ05` | Si `tarifas` trae la categoría `ELECTRICO`, su `tarifa_maxima` es obligatoria (si falta, es un error) y cada una de sus tarifas es ≤ esa `tarifa_maxima`. La `tarifa_maxima` declara el límite legal (1 % por la Ley 1964/2019 art. 3) y el aprobador la marca como revisada contra la norma: el validador no tiene el 1 % escrito (decisión 14 de la feature 008) |
+| `CJ06` | La distribución del recaudo de cada modalidad que liquida, activa o no, suma exactamente 1 (100 %). La modalidad `PARTICIPACION_20`, que no liquida, no se suma: su 20 % es la participación que recibe (decisión 12 de la feature 008) |
 | `CJ07` | Reemplazada por CJ13 |
-| `CJ08` | El ajuste `SAN_ANDRES` solo existe si el DANE es 88 |
-| `CJ09` | El `multiplicador_tablas` coincide con la unidad declarada en el título de las tablas cargadas (F009) |
-| `CJ10` | La vigencia de la configuración coincide con la del catálogo publicado |
-| `CJ11` | Comparación con la versión anterior: se muestran las reglas que cambiaron, para que el aprobador las revise |
-| `CJ12` | Competencia: al menos una modalidad activa; `CONVENIO_DEPTO` y `PARTICIPACION_20` son excluyentes; `UEDF_INTERNACION` exige zona de frontera; `CONVENIO_DEPTO` exige número y fechas del convenio; `ADMINISTRACION_DIRECTA` solo para departamento o distrito capital y excluyente con las dos anteriores |
+| `CJ08` | El ajuste `SAN_ANDRES` solo existe si el DANE es 88. Si `jurisdiccion.codigo_dane` está en `PENDIENTE`, CJ08 es *no evaluable*: no se puede comparar, y CJ17 ya da el error de ese DANE (enmienda 1 de la feature 008, H2‑5) |
+| `CJ09` | El `multiplicador_tablas` coincide con la unidad declarada en el título de las tablas cargadas (F009). Mientras la vigencia no tenga catálogo de avalúos publicado, es *no evaluable* y no bloquea; la comprueba la feature del catálogo contra la configuración publicada (decisión 5 de la feature 008) |
+| `CJ10` | La vigencia de la configuración coincide con la del catálogo publicado. Sin catálogo publicado, es *no evaluable*, como CJ09 |
+| `CJ11` | Comparación con la versión publicada de la vigencia: cada valor que cambió, se agregó o se quitó, con su ruta, el valor anterior y el nuevo, agrupado por sección, para que el aprobador lo revise. Sin versión publicada, dice «Primera versión: no hay nada que comparar». Nunca da errores |
+| `CJ12` | Competencia: al menos una modalidad activa; `CONVENIO_DEPTO` y `PARTICIPACION_20` son excluyentes; `UEDF_INTERNACION` exige zona de frontera; `CONVENIO_DEPTO` exige número, fecha de inicio y fecha de fin del convenio, y la de fin no puede ser anterior a la de inicio (v0.6, H2‑20 de la feature 008); `ADMINISTRACION_DIRECTA` solo para una jurisdicción `DEPARTAMENTO` o `DISTRITO_CAPITAL` y excluyente con las dos anteriores |
 | `CJ13` | Calendario: `inicio_pago ≤ limite_descuento ≤ limite_sin_intereses`; un límite posterior al 31‑dic de la vigencia genera advertencia. Las fechas son obligatorias solo si alguna modalidad activa liquida |
 | `CJ14` | Vehículos nuevos: un plazo por días exige el número de días; una fecha fija exige la fecha; los días de descuento no pueden superar los días del plazo sin intereses |
 | `CJ15` | Intereses de mora. Se aplica a **toda publicación nueva**, sin importar la `esquema_version` que declare, para que nadie se salte las reglas de mora declarando `"1.0"`. Excepción: volver a validar una configuración 1.0 ya publicada se hace con las reglas de cuando se publicó; al publicar se guardan la versión del validador y la del esquema (§8, punto 9). Si alguna modalidad activa liquida (`liquida: true`: A, B o `ADMINISTRACION_DIRECTA`), la falta de `cartera.intereses_mora` es un error; su `base` incluye `TAX` y no incluye `INTEREST` (sin anatocismo, MO‑01 y MO‑03); `sobre_sanciones` es coherente con `base` (con `true`, `base` incluye `PENALTY`; con `false`, no la incluye); `bloquear_si_falta_tasa` es `true`; con cualquier método de `redondeo_causacion` salvo `SIN_REDONDEO`, el `multiplo` es mayor que 0; y `inicio` coincide con `calendario.inicio_mora` |
-| `CJ16` | Sanciones, prescripción y formato bancario. Se aplica a las mismas publicaciones que CJ15 (con la misma excepción). Si alguna modalidad activa liquida, la falta de `cartera.sanciones` o de `cartera.prescripcion` es un error. Cada sanción con `activo: true` tiene `norma` y al menos una clave `tarifa_*` (si no, es un error); `sistema_determinacion` en `PENDIENTE` es un **error** (no se lee como «no declara»); una regla con `aplica_si: SISTEMA_DECLARACION` no puede estar activa si `sistema_determinacion` no es `DECLARACION` (CA‑5.08); `sancion_minima_uvt > 0` exige `uvt.valor`; `requiere_acto_en_firme` es `true`; `prescripcion.declaracion` es `SOLO_POR_ACTO_ADMINISTRATIVO` (PS‑01); `anios > 0`; `semaforo_dias.rojo < semaforo_dias.amarillo`; `antiguedad.rangos_dias` crece sin repetirse. Si `recaudo.canales` incluye `BANCO_CONVENIO`, `recaudo.archivo_banco` tiene la clave `formato_preferido` o `formato`. Los `codigo` de `recaudo.bancos[]` son únicos y cada `banco` de `formato_por_banco` coincide con un `codigo` de `recaudo.bancos[]`. Solo dos casos dan **advertencia**, no error: (a) `prescripcion.competente` en `PENDIENTE` (solo hace falta para firmar el acto, opción 5.4.4 del Doc. 05; no cuenta para CJ02); (b) una configuración con `recaudo.archivo_banco.formato` y también `formato_preferido` (vale `formato_preferido`; Doc. 04 §12.2) |
+| `CJ16` | Sanciones, prescripción y formato bancario. Se aplica a las mismas publicaciones que CJ15 (con la misma excepción). Si alguna modalidad activa liquida, la falta de `cartera.sanciones` o de `cartera.prescripcion` es un error. Cada sanción con `activo: true` tiene `norma` y al menos una clave `tarifa_*` (si no, es un error); `sistema_determinacion` en `PENDIENTE` es un **error** (no se lee como «no declara»); una regla con `aplica_si: SISTEMA_DECLARACION` no puede estar activa si `sistema_determinacion` no es `DECLARACION` (CA‑5.08); `sancion_minima_uvt > 0` exige `uvt.valor`; `requiere_acto_en_firme` es `true`; `prescripcion.declaracion` es `SOLO_POR_ACTO_ADMINISTRATIVO` (PS‑01); `anios > 0`; `semaforo_dias.rojo < semaforo_dias.amarillo`; `antiguedad.rangos_dias` crece sin repetirse. Si `recaudo.canales` incluye `BANCO_CONVENIO`, `recaudo.archivo_banco` tiene la clave `formato_preferido` o `formato`. Los `codigo` de `recaudo.bancos[]` son únicos y cada `banco` de `formato_por_banco` coincide con un `codigo` de `recaudo.bancos[]`. Solo dos casos dan **advertencia**, no error: (a) `prescripcion.competente` en `PENDIENTE` (solo hace falta para firmar el acto, opción 5.4.4 del Doc. 05; no cuenta para CJ02), que es la misma advertencia de ese valor `PENDIENTE` y lleva los códigos CJ02 y CJ16; (b) una configuración con `recaudo.archivo_banco.formato` y también `formato_preferido` (vale `formato_preferido`; Doc. 04 §12.2) |
+| `CJ17` | **Nueva (v0.6).** Identidad con la administración y la vigencia: `jurisdiccion.codigo_dane` y `jurisdiccion.tipo` coinciden con la entidad territorial de la administración del usuario; `vigencia.anio` es el año de la vigencia elegida; `vigencia.inicio` y `vigencia.fin` son las fechas de esa vigencia; y `vigencia.version_config` es el número de la versión que le toca (§5.3). Cada valor que no coincide es un error en su ruta. Así, una configuración con el DANE de una administración no se puede cargar en otra |
+| `CJ18` | **Nueva (v0.6).** Fechas reales, solo en los campos que el esquema de la versión declarada define como fecha. Una fecha `AAAA-MM-DD` con la forma correcta que no existe en el calendario (por ejemplo, `2026-02-30`) es un error. Una fecha anual `MM-DD` (por ejemplo, `causacion.general: "01-01"`) debe existir en algún año: `04-31` o `02-30` son un error, y `02-29` se acepta con una advertencia, porque solo existe en los años bisiestos (H2‑19 de la feature 008) |
 
 ### 5.5 Precedencia y multijurisdicción
 
-- Las reglas se resuelven por **jurisdicción → nacional**: si la configuración territorial define una regla, prevalece sobre la de la plantilla nacional.
-- Un municipio que solo recibe la participación del 20 % no liquida; su configuración se limita a `distribucion_recaudo` y a los datos de identificación.
-- El checklist de preparación de vigencia (Doc. 01 §6.1) agrega el ítem **"Configuración de jurisdicción publicada"**, que es obligatorio para habilitar la liquidación.
+- **Cada configuración es completa** (v0.6; decisión 21 de la feature 008): la versión publicada de una jurisdicción y vigencia no se combina con otra ni con la plantilla, y el motor lee solo esa. Hasta la v0.5 este punto decía que las reglas se resolvían por «jurisdicción → nacional»; si alguna vez hace falta combinar reglas, es una pregunta abierta (§8, punto 10).
+- Un municipio que solo recibe la participación del 20 % no liquida; su configuración se limita a `distribucion_recaudo` y a los datos de identificación, con las secciones mínimas del esquema, y puede quedar *Validada* sin las secciones de liquidación (CJ02).
+- El checklist de preparación de vigencia (Doc. 01 §6.1) agrega el ítem **"Configuración de jurisdicción publicada"**, que es obligatorio para habilitar la liquidación: se cumple cuando la vigencia tiene una versión *Publicada*.
 
 ### 5.6 Modelo de datos
 
-Nueva tabla `core.jurisdiction_config`: `id`, `administration_id`, `fiscal_year`, `version_number`, `file_sha256`, `source_storage_key`, `content JSONB`, `schema_version`, `status`, `uploaded_by`, `approved_by`, `uploaded_at`, `approved_at`, `published_at`, `superseded_by`.
+Tabla `jurisdiction.jurisdiction_config`, en el esquema propio `jurisdiction` (v0.6; ERD 2.5, donde está el detalle). Reemplaza a `core.jurisdiction_config` de la v0.5, que nunca se migró: conserva el nombre y cambia de esquema. Una fila por carga («versión»):
 
-Índice único parcial: `(administration_id, fiscal_year) WHERE status = 'PUBLICADA'`.
+- **Identidad:** `id`, `administration_id`, `fiscal_year` (con FK a la vigencia de la administración) y `version_number`.
+- **El archivo:** `file_sha256`, calculado al recibirlo; `original_file`, los bytes tal como llegaron, de hasta 1 MiB y solo texto UTF‑8 que el cargador seguro aceptó (excepción temporal del ADR 0036, que reemplaza a `source_storage_key` hasta la feature de la opción 1.3); y `content` (JSONB), el contenido leído, con los decimales exactos.
+- **La validación:** `schema_version`, `validator_version`, `validation_result` (hallazgos, lista de revisión y comparación CJ11), `validation_digest` (identifica el resultado) y `compared_with_id` (la versión publicada contra la que se comparó).
+- **El ciclo de vida:** `status` (§5.3) y quién y cuándo cargó, aprobó (con sus marcas y el resultado que revisó), rechazó o anuló (con su motivo), publicó y la reemplazó (`superseded_by`).
+
+Restricciones: una sola versión *Publicada* y una sola en curso por administración y vigencia (índices únicos parciales); el número de versión, único entre las *Publicadas* y *Reemplazadas*; quien aprueba, rechaza o publica es distinto de quien cargó, y solo quien cargó anula (`CHECK`); RLS por administración; y, desde que se guarda, el archivo, su contenido, su resultado y sus datos de carga no cambian.
 
 Cada liquidación guarda `jurisdiction_config_id` en su traza de cálculo, de modo que pueda reproducirse con la versión exacta de la configuración.
 
@@ -260,6 +308,17 @@ Cada liquidación guarda `jurisdiction_config_id` en su traza de cálculo, de mo
 | Anexos | `Formatos_Intercambio_Recaudo.xlsx` (nuevo) | Layouts del CSV canónico v1 y del CSV de participación v1 que cita el Doc. 04 §12.2 y §12.4 |
 | 05 | §14 | Registra los cambios que la feature 005 aplica a otros documentos, entre ellos los de este documento |
 
+**Versión 0.6** (feature 008, que lleva al repositorio la opción 1.5.9):
+
+| Documento | Sección | Cambio |
+|---|---|---|
+| 01 | Encabezado (versión 0.7), §2, §3, §4, §6.1, §6.7, §8, §11 y §13 | Códigos `CG-01` a `CG-06` del motor de ingesta; la 1.5.9 en `jurisdiction.jurisdiction_config`; sus filas en la matriz de acciones y sus permisos de acción (§4.2); el punto 9 de la lista de preparación lee la versión *Publicada*; las opciones 1.5.5 a 1.5.8 solo muestran lo publicado; los eventos de auditoría de la 1.5.9; el pendiente 8 para la 1.5.9 |
+| 05 | Encabezado (versión 0.3) y §5.1 | Las sanciones se leen de la configuración publicada, y la opción 1.5.8 solo las muestra |
+| ERD | Encabezado, esquema `jurisdiction`, relaciones de `ledger`, notas de `tax`, `documents` y `ledger` y checklist previo a Flyway (versión 2.5) | Esquema `jurisdiction` con `jurisdiction.jurisdiction_config`, que reemplaza a `core.jurisdiction_config`; FK de `ledger.tax_obligation`; las tablas que se llenarán desde lo publicado; autorización de migrar la tabla con el checklist abierto (H2‑1); 81 tablas en 10 esquemas funcionales |
+| `AGENTS.md` | §3.1, §5.2 y §5.3 | ERD 2.5 con 81 tablas en 10 esquemas funcionales y Doc. 05 v0.3; `ADMINISTRACION_DIRECTA` solo para departamentos y distritos capitales; la ruta `base_gravable.catalogo_ministerio.multiplicador_tablas`; los prefijos `CG` y `CJC` |
+
+No cambian los anexos YAML: su comentario del ciclo de vida (`CARGADO` → `CARGADA`…) y la referencia al «administrador del sistema» se corrigen en su propio proceso, con la feature del validador de los anexos, porque cambian su SHA‑256 y el resultado de §9.2. Tampoco cambian el Doc. 02 ni el Doc. 04.
+
 ---
 
 ## 8. Pendientes por confirmar
@@ -272,7 +331,8 @@ Cada liquidación guarda `jurisdiction_config_id` en su traza de cálculo, de mo
 6. Redacción vigente del art. 141 (motocarros, maquinaria) y del tratamiento de los vehículos **oficiales**.
 7. Fecha exacta y texto del **Decreto 1457 de 2025** para registrar la norma de rangos con su soporte PDF.
 8. Pendientes del recaudo con bancos (Doc. 04 §14) y de la cartera (Doc. 05 §11).
-9. Versión del validador que se guarda al publicar una configuración, para poder revalidar con las reglas de cuando se publicó. La versión del esquema ya existe (`schema_version`, §5.6). Lo define la feature de la opción 1.5.9.
+9. ~~Versión del validador que se guarda al publicar una configuración~~ **Resuelto en la v0.6** (feature 008, decisión 17): versión `MAYOR.MENOR.PARCHE` del conjunto de reglas CJ, guardada en cada validación y en cada publicación junto con `schema_version` (§5.4 y §5.6). La acción de volver a validar con las reglas de cuando se publicó la trae la feature que publique la segunda versión del validador.
+10. **Precedencia entre configuraciones** (v0.6; decisión 21 de la feature 008): hoy cada configuración es completa y no se combina con otra (§5.5). ¿Hace falta que una jurisdicción herede reglas de otra (por ejemplo, un municipio de su departamento, o una regla nacional), y con qué orden?
 
 ---
 
@@ -291,9 +351,9 @@ Cada liquidación guarda `jurisdiction_config_id` en su traza de cálculo, de mo
 | Redondeo | Al múltiplo de $1.000 más cercano, sobre el impuesto neto y sobre el valor con descuento; un $500 exacto sube | `redondeo` |
 | Ajuste San Andrés | Retirado (solo aplica a DANE 88) | `base_gravable.ajustes` |
 
-### 9.2 Resultado del validador (CJ01–CJ16)
+### 9.2 Resultado del validador (CJ01–CJ18)
 
-Evaluado **a mano**, regla por regla, mientras no exista el validador (opción 1.5.9, que lo confirmará con código). Se evaluó sobre los dos anexos tal como los aprobó la persona que dirige el trabajo en la feature 005 (2026-11-09), que son los que están en `docs/funcional/anexos/`. El resultado vale solo para el contenido con estos SHA‑256 (calculados sobre el contenido guardado en Git, con fin de línea LF) y se rehace si cambia:
+Evaluado **a mano**, regla por regla, mientras no exista el validador (opción 1.5.9, que lo confirmará con código). La v0.6 agrega CJ17 y CJ18, CJ09 y CJ10 *no evaluables* y la marca de la `tarifa_maxima` (§5.4), sin cambiar los anexos ni sus SHA‑256. Se evaluó sobre los dos anexos tal como los aprobó la persona que dirige el trabajo en la feature 005 (2026-11-09), que son los que están en `docs/funcional/anexos/`. El resultado vale solo para el contenido con estos SHA‑256 (calculados sobre el contenido guardado en Git, con fin de línea LF) y se rehace si cambia:
 
 | Archivo | SHA‑256 |
 |---|---|
@@ -314,6 +374,9 @@ Evaluado **a mano**, regla por regla, mientras no exista el validador (opción 1
     - las normas `ET_ART_641` y `ET_ART_644`;
     - de `cartera`: `intereses_mora`, `sanciones`, `sanciones.uvt`, las dos reglas de sanción (`EXTEMPORANEIDAD_DECLARACION` y `CORRECCION_DECLARACION`), `prescripcion` y `antiguedad`.
   - La UVT, la fórmula y las tasas de los intereses y el cómputo del término de prescripción son pendientes de jurídica o de Hacienda (Doc. 05 §11).
+- **Lista de revisión (20, v0.6):** las 19 reglas `POR_CONFIRMAR` y la `tarifa_maxima` de `ELECTRICO` (CJ05), que el aprobador también marca.
+- **No evaluables (2, v0.6):** CJ09 y CJ10, porque la vigencia no tiene catálogo de avalúos publicado.
+- **Pruebas *golden* (v0.6):** el conjunto exacto de hallazgos de los dos anexos (clase, códigos y ruta de cada uno), contrastado con esta sección, está en «Pruebas *golden*» de `spec/features/008-configuracion-jurisdiccion/plan.md`, aprobado en la H2 de la feature 008 (H2‑7). Es la prueba *golden* del validador (CA‑5.13): la que compara el conjunto completo, no solo los conteos, con las copias de los anexos en el backend para la vigencia 2026 de una administración con DANE 52356, tipo `MUNICIPIO` y sin versión publicada.
 
 | Regla | Resultado en Ipiales | Qué se comprobó |
 |---|---|---|
@@ -321,22 +384,24 @@ Evaluado **a mano**, regla por regla, mientras no exista el validador (opción 1
 | `CJ02` | ✅ | Como A liquida, rigen todas las reglas obligatorias: `jurisdiccion`, `calendario` y `redondeo` (`VIGENTE`); las tarifas de las categorías usadas (`PARTICULAR` y `ELECTRICO` `VIGENTE`, `MOTO` `POR_CONFIRMAR`); `cartera.intereses_mora` y `cartera.prescripcion` (`POR_CONFIRMAR`). Ninguna en `PENDIENTE`. No cuentan `prescripcion.competente`, la tarifa `PUBLICO` (no se usa: `servicio_publico.gravado: false`), `cartera_historica` ni los `PENDIENTE` de `recaudo`, que no son reglas obligatorias. El único campo numérico de `cartera` en `PENDIENTE` es `cartera_historica.vigencias_desde` (regla en `PENDIENTE`) |
 | `CJ03` | ✅ | Las 11 normas que se citan existen entre las 12 de `normas` |
 | `CJ04` | ✅ | `PARTICULAR`: tres rangos continuos (hasta $57.349.000, hasta $129.032.000 y abierto); `MOTO` y `ELECTRICO`: un rango abierto. `PUBLICO` no tiene rangos (advertencia, no se usa) |
-| `CJ05` | ✅ | `ELECTRICO`: 1,0 % ≤ 1 % |
+| `CJ05` | ✅ | `ELECTRICO`: tarifa 0.01 (1,0 %) ≤ `tarifa_maxima` 0.01. La `tarifa_maxima` entra en la lista de revisión (v0.6) |
 | `CJ06` | ✅ | A (liquida): 100 %; B (inactiva): 80 % + 20 % = 100 %. C no liquida: su 20 % es la participación que recibe y no se reparte |
 | `CJ07` | — | Reemplazada por CJ13 |
 | `CJ08` | ✅ | Sin ajuste `SAN_ANDRES` (el DANE es 52356) |
-| `CJ09` | ✅ al publicar | `multiplicador_tablas: 1000` coincide con las tablas 2026, que vienen en miles de pesos (§3.1). Se confirma con el catálogo cargado (F009) |
-| `CJ10` | ✅ al publicar | `vigencia.anio: 2026` coincide con el catálogo 2026. Se confirma con el catálogo publicado |
-| `CJ11` | — | Primera versión (`version_config: 1`): no hay nada que comparar |
+| `CJ09` | No evaluable (v0.6) | Sin catálogo publicado. A mano, `multiplicador_tablas: 1000` coincide con las tablas 2026, que vienen en miles de pesos (§3.1); lo comprueba la feature del catálogo (F009) |
+| `CJ10` | No evaluable (v0.6) | Sin catálogo publicado. A mano, `vigencia.anio: 2026` coincide con el catálogo 2026; lo comprueba la feature del catálogo |
+| `CJ11` | — | Primera versión: no hay versión publicada con la que comparar |
 | `CJ12` | ✅ | A + C (válida); B inactiva, así que no exige convenio; A con `zona_frontera: true`; sin `ADMINISTRACION_DIRECTA` |
 | `CJ13` | ✅ | 1‑ene‑2026 ≤ 30‑abr‑2026 ≤ 30‑abr‑2026, dentro de la vigencia: sin advertencia |
 | `CJ14` | ✅ | Plazo `FIN_DE_VIGENCIA` (no pide días ni fecha) y descuento `NO_APLICA` |
 | `CJ15` | ✅ | A liquida, y existe `cartera.intereses_mora`; `base: [TAX]`; `sobre_sanciones: false` y `base` sin `PENALTY`; `bloquear_si_falta_tasa: true`; `redondeo_causacion` `MULTIPLO_MAS_CERCANO` con múltiplo 1.000; `inicio` es `DIA_SIGUIENTE_A_LIMITE_SIN_INTERESES`, igual a `calendario.inicio_mora` |
 | `CJ16` | ✅ con una advertencia | Existen `cartera.sanciones` y `cartera.prescripcion`; `sistema_determinacion: LIQUIDACION_FACTURA`; las dos reglas de sanción están inactivas, así que ninguna exige norma y tarifa `tarifa_*` ni choca con `SISTEMA_DECLARACION`; `sancion_minima_uvt: 10` con `uvt.valor` presente; `requiere_acto_en_firme: true`; `declaracion: SOLO_POR_ACTO_ADMINISTRATIVO`; `anios: 5`; `semaforo_dias` 180 < 365; `rangos_dias` crece sin repetirse; sin `archivo_banco.formato`; `BANCO_CONVENIO` está en `canales` y hay `formato_preferido`; los cuatro códigos de `recaudo.bancos[]` son únicos y `formato_por_banco` está vacía. Advertencia: `prescripcion.competente: PENDIENTE` |
+| `CJ17` | ✅ (v0.6) | Para una administración con DANE 52356 y tipo `MUNICIPIO` y su vigencia 2026 sin versión publicada: `codigo_dane: 52356`, `tipo: MUNICIPIO`, `anio: 2026`, del 1‑ene‑2026 al 31‑dic‑2026, y `version_config: 1`, la que le toca |
+| `CJ18` | ✅ (v0.6) | Todas las fechas existen, también las anuales `MM-DD`, y ninguna es `02-29` |
 
-La plantilla no se publica: cada jurisdicción la diligencia. Con los `PENDIENTE` que trae no pasa CJ02 ni CJ12, y tampoco CJ16 mientras `sistema_determinacion` siga en `PENDIENTE`; es lo esperado.
+La plantilla no se publica: cada jurisdicción la diligencia. Con los `PENDIENTE` que trae no pasa CJ02 ni CJ12, y tampoco CJ16 mientras `sistema_determinacion` siga en `PENDIENTE`, ni CJ17 (v0.6: su DANE está en `PENDIENTE` y su tipo es `DEPARTAMENTO`); CJ08 es *no evaluable* por ese DANE (enmienda 1 de la feature 008). Es lo esperado.
 
-**Interpretaciones aplicadas** al evaluar, que el texto de las reglas no dice. La de CJ02 la confirmó la persona el 2026-11-10; las de CJ04 y CJ06 siguen por confirmar:
+**Interpretaciones aplicadas** al evaluar, que hasta la v0.5 el texto de las reglas no decía. La de CJ02 la confirmó la persona el 2026-11-10; las de CJ04 y CJ06, el responsable funcional en la H1 de la feature 008 (decisión 12, 2026-11-16), y desde la v0.6 están en el texto de las reglas (§5.4):
 
 - CJ02 se evalúa sobre el `estado` de cada regla obligatoria, y no sobre cada valor que contiene (salvo la cláusula de los campos numéricos de `cartera`). Por eso `jurisdiccion.administracion.nit` y `prescripcion.competente`, que están en `PENDIENTE` dentro de una regla que no lo está, cuentan como advertencias.
 - CJ04 se evalúa sobre las categorías que se usan: la tarifa `PUBLICO` no se usa y no tiene rangos.
@@ -364,14 +429,14 @@ Calculadas con el motor de reglas a partir del archivo de configuración. Vigenc
 
 | Punto | Estado |
 |---|---|
-| Qué vehículos liquida el municipio | **Resuelto:** parametrizable por el administrador, con control de exclusión (§9.5) |
+| Qué vehículos liquida el municipio | **Resuelto:** parametrizable en la configuración de jurisdicción, con control de exclusión (§9.5). Desde la v0.6, las modalidades las declara el archivo que carga `CARGADOR_TABLAS` y las revisa quien aprueba; el administrador del sistema no las activa por fuera de la opción 1.5.9 |
 | Fecha máxima de pago sin multas ni intereses | **Resuelto:** parámetro propio, separado del límite del descuento (§9.6) |
 | Plazo de los vehículos nuevos | **Resuelto:** la ley no fija plazo; queda como parámetro administrativo, con valor inicial al fin de la vigencia (§9.7) |
 | Acto administrativo que soporta el calendario, el descuento y el redondeo, y NIT | Pendiente |
 
 ### 9.5 Competencia parametrizable (`competencia.modalidades`)
 
-El administrador del sistema activa una o varias modalidades con `activa: true/false`. El sistema **deriva** de lo activado el universo de vehículos que entra a homologación y liquidación, y la distribución del recaudo.
+La configuración de jurisdicción activa una o varias modalidades con `activa: true/false`. Desde la v0.6 (decisión 2 de la feature 008), las modalidades solo cambian con una versión nueva de la configuración, por el flujo de la opción 1.5.9 (§5.3): las declara el archivo que carga `CARGADOR_TABLAS` y las revisa quien lo aprueba (`JURIDICO` o `APROBADOR_TABLAS`). El administrador del sistema no las activa por fuera de ese flujo. El sistema **deriva** de lo activado en la versión publicada el universo de vehículos que entra a homologación y liquidación, y la distribución del recaudo.
 
 | Modalidad | Qué hace el municipio | Universo | ¿Liquida? | Distribución |
 |---|---|---|:-:|---|
@@ -390,9 +455,9 @@ El administrador del sistema activa una o varias modalidades con `activa: true/f
 | A + B + C | ❌ Bloqueada | Contiene B + C |
 | Ninguna | ❌ Bloqueada | La administración no tendría función |
 
-Otros controles: A exige `zona_frontera: true`. B exige número, fecha de inicio y fecha de fin del convenio, y la liquidación de matriculados se bloquea fuera de esas fechas. La plantilla incluye una cuarta modalidad, `ADMINISTRACION_DIRECTA`, para departamentos y distritos; no aplica a municipios y excluye B y C.
+Otros controles: A exige `zona_frontera: true`. B exige número, fecha de inicio y fecha de fin del convenio, con la de fin no anterior a la de inicio (v0.6), y la liquidación de matriculados se bloquea fuera de esas fechas. La plantilla incluye una cuarta modalidad, `ADMINISTRACION_DIRECTA`, solo para una jurisdicción `DEPARTAMENTO` o `DISTRITO_CAPITAL` (v0.6; decisión 15 de la feature 008): no aplica a municipios ni a los demás distritos, y excluye B y C.
 
-Se probaron las 15 variantes (combinaciones válidas e inválidas, convenio incompleto, sin zona de frontera, fechas invertidas, plazos incompletos), y el validador respondió como se esperaba en todas.
+Se probaron las 15 variantes (combinaciones válidas e inválidas, convenio incompleto, sin zona de frontera, fechas invertidas, plazos incompletos), y el validador respondió como se esperaba en todas. Las «fechas invertidas» del convenio (la de fin anterior a la de inicio) son un error de CJ12 desde la v0.6 (H2‑20 de la feature 008); las del calendario las cubre CJ13.
 
 **Efecto en el menú:** con C activa se habilita una opción nueva en el módulo de cuenta corriente, **"Control de participación 20 %"**: carga del reporte periódico del departamento, cálculo del 20 % esperado, cruce contra los giros recibidos y reporte de diferencias. Con B activa, el módulo de distribución genera el giro mensual del 80 % a Nariño.
 
@@ -404,7 +469,7 @@ Se probaron las 15 variantes (combinaciones válidas e inválidas, convenio inco
 |---|---|---|
 | `fecha_inicio_pago` | 1‑ene‑2026 | Desde cuándo se reciben pagos |
 | `fecha_limite_descuento` | 30‑abr‑2026 | Último día con descuento del 10 % |
-| `fecha_limite_pago_sin_intereses` | 30‑abr‑2026 (el administrador la puede mover, p. ej. al 30‑dic) | Se registra como `due_date` de la obligación; la mora y las sanciones corren desde el día siguiente |
+| `fecha_limite_pago_sin_intereses` | 30‑abr‑2026 (se puede mover, p. ej. al 30‑dic, con una versión nueva de la configuración; §5.3) | Se registra como `due_date` de la obligación; la mora y las sanciones corren desde el día siguiente |
 
 Regla CJ13: inicio ≤ descuento ≤ sin intereses. Si el límite sin intereses pasa del 31‑dic de la vigencia, el validador da una advertencia (no un error), para que el aprobador lo confirme.
 
